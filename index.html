@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.e';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.h';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7957,7 +7957,7 @@ function siteMapHTML(){
   const co=m.lat!=null?`${(+m.lat).toFixed(5)}, ${(+m.lng).toFixed(5)}`:'no point yet';
   return `<div class="cmFace" dir="ltr" style="align-items:flex-start;overflow:auto;padding:24px 12px"><div class="cmFaceBox" style="width:min(760px,100%)">   /* v1.9.5: the map always reads left to right */
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px"><div><div class="cmFaceT" style="margin:0">📍 Site of ${escHtml(m.name)}</div><div class="hint" style="padding:0">Drag the pin to the exact spot, or paste a Google Maps link, or use where you stand.</div></div><div style="display:flex;gap:8px;align-items:center"><select id="smLang" style="font-size:11px;padding:5px 8px;border-radius:4px;background:var(--steel);color:#eee;border:1px solid var(--line)">${Object.keys(LANG_NAMES).map(k=>`<option value="${k}" ${(store.lang||'en')===k?'selected':''}>${LANG_NAMES[k]}</option>`).join('')}</select><button class="zadd" id="smClose" style="font-size:11px;padding:6px 12px">✕ CLOSE</button></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input class="fi" id="sm_search" placeholder="Type a place name, e.g. Bright Plus Mussafah" style="flex:3;min-width:200px"><button class="zadd" id="sm_find" style="padding:8px 14px">SEARCH</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input class="fi" id="sm_search" placeholder="Type a place name, e.g. Bright Plus Mussafah" style="flex:3;min-width:200px"><button class="zadd" id="sm_find" style="padding:8px 14px">SEARCH</button><button class="zadd" id="sm_flip" style="padding:8px 14px">SATELLITE</button></div>
     <div id="sm_results" style="font-size:12px;margin-bottom:8px"></div>
     <div id="siteMap" style="height:min(55vh,420px);border-radius:8px;border:1px solid var(--line);background:var(--steel);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px">Loading the map…</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -7974,7 +7974,7 @@ let _smMap=null,_smPin=null,_smCircle=null,_smView=null;
 function wireSiteMap(){
   const m=store.siteMap; const box=document.getElementById('siteMap'); if(!m||!box)return;
   if(_smMap&&_smMap.getContainer&&_smMap.getContainer()!==box){try{_smView={c:_smMap.getCenter(),z:_smMap.getZoom()};_smMap.remove();}catch(e){}_smMap=null;_smPin=null;_smCircle=null;}
-  {const sl=document.getElementById('smLang'); if(sl)sl.onchange=()=>{store.lang=sl.value;render();};}   /* v1.9.5 */
+  {const sl=document.getElementById('smLang'); if(sl)sl.onchange=()=>{store.lang=sl.value;render();};}   /* language now used for search */
   const msg=t=>{m.msg=t;const el=document.getElementById('sm_msg');if(el){el.textContent=t;el.style.color=/could not|not valid|short link/i.test(t)?'var(--red)':'var(--green)';}};
   const coords=()=>{const el=document.getElementById('sm_coords');if(el)el.textContent=m.lat!=null?`${(+m.lat).toFixed(5)}, ${(+m.lng).toFixed(5)}`:'no point yet';};
   const place=(lat,lng,zoomTo)=>{m.lat=lat;m.lng=lng;coords();if(!_smMap)return;const ll=[lat,lng];if(!_smPin){_smPin=window.L.marker(ll,{draggable:true,icon:window.L.divIcon({className:'',html:'<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;background:#e53935;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.5)"></div>',iconSize:[18,18],iconAnchor:[9,18]})}).addTo(_smMap);_smPin.on('drag',()=>{const q=_smPin.getLatLng();m.lat=q.lat;m.lng=q.lng;coords();if(_smCircle)_smCircle.setLatLng(q);});_smPin.on('dragend',()=>{m.how='map';msg('Pin moved. Tap SAVE SITE when it is right.');});}else _smPin.setLatLng(ll);if(!_smCircle)_smCircle=window.L.circle(ll,{radius:+m.r||50,color:'#43a047',fillColor:'#43a047',fillOpacity:.15,weight:2}).addTo(_smMap);else{_smCircle.setLatLng(ll);_smCircle.setRadius(+m.r||50);}if(zoomTo)_smMap.setView(ll,Math.max(_smMap.getZoom(),17));};
@@ -7985,8 +7985,9 @@ function wireSiteMap(){
       const text=(q&&q.value||'').trim(); if(!text){ if(out)out.textContent='Type a place name first.'; return; }
       if(out)out.textContent='Searching…';
       try{
-        const r=await withTimeoutFetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=en&q='+encodeURIComponent(text));
-        if(!r||!r.length){ if(out)out.textContent='No place found. Try a nearby street or area, or paste a Google Maps link.'; return; }
+        const lang=(store.lang||navigator.language||'en').slice(0,2);
+        const r=await withTimeoutFetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language='+lang+'&q='+encodeURIComponent(text));
+        if(!r||!r.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
         out.innerHTML='';
         r.forEach(function(x){
           const b=document.createElement('button'); b.type='button'; b.className='zadd'; b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0;font-size:12px;padding:8px 10px';
@@ -8009,11 +8010,15 @@ function wireSiteMap(){
     if(!document.getElementById('siteMap')||_smMap)return;
     box.textContent='';box.style.display='block';
     _smMap=window.L.map('siteMap',{zoomControl:true});
-    const MAPBOX_TOKEN=''; // Mbe: paste your Mapbox public token here (restricted to fit-out-iq.com)
-    const tileUrl = MAPBOX_TOKEN
-      ? `https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/{z}/{x}/{y}?access_token=${MAPBOX_TOKEN}`
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-    window.L.tileLayer(tileUrl,{maxZoom:19,attribution:MAPBOX_TOKEN?'© Mapbox © OpenStreetMap':'© OpenStreetMap contributors'}).addTo(_smMap);
+    const street=window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    const sat=window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri © Maxar'});
+    sat.addTo(_smMap); // start on satellite for precision
+    let isSat=true;
+    const flip=document.getElementById('sm_flip');
+    if(flip)flip.onclick=()=>{
+      if(isSat){sat.remove();street.addTo(_smMap);flip.textContent='MAP';isSat=false;}
+      else{street.remove();sat.addTo(_smMap);flip.textContent='SATELLITE';isSat=true;}
+    };
     _smMap.on('click',e=>{m.how='map';place(e.latlng.lat,e.latlng.lng,false);msg('Pin placed. Drag it to the exact spot, then SAVE SITE.');});
     const v=_smView; _smView=null;
     if(v){_smMap.setView(v.c,v.z);if(m.lat!=null)place(m.lat,m.lng,false);}
