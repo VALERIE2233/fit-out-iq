@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.a';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.b';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8528,8 +8528,28 @@ function absencesTodayHTML(){
   if(!store.absLoaded)loadAbsences(today.slice(0,7));
   const list=(store.absences||[]).filter(a=>String(a.day).slice(0,10)===today);
   if(!list.length)return '';
-  return `<div class="card" style="margin-top:10px"><div class="cardHead" style="letter-spacing:.5px;text-transform:none;font-size:12px"><span>Absent today</span><small style="color:var(--mut);font-weight:400">${list.length} · the whole month under 📅 MONTH</small></div>
-    <div style="padding:6px 12px 10px">${list.map(a=>{const r=absReason(a.reason);return `<div style="font-size:12px;padding:4px 0;border-top:1px solid var(--line)"><b>${escHtml(a.person_name||'')}</b> · <span style="color:var(--${r.col})">${escHtml(r.label)}</span>${a.note?' · '+escHtml(a.note):''}</div>`;}).join('')}</div></div>`;
+  return `<div class="card" style="margin-top:10px"><div class="cardHead" style="letter-spacing:.5px;text-transform:none;font-size:12px"><span>Absent today — review</span><small style="color:var(--mut);font-weight:400">${list.length}</small></div>
+    <div style="padding:6px 12px 10px">${list.map(a=>{
+      const r=absReason(a.reason);
+      const conf=a.hr_confirmed;
+      const status=conf===true?'Approved':conf===false?'Rejected':'Waiting';
+      const col=conf===true?'green':conf===false?'red':'amber';
+      return `<div style="font-size:12px;padding:6px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="flex:1"><b>${escHtml(a.person_name||'')}</b> · <span style="color:var(--${r.col})">${escHtml(r.label)}</span>${a.note?' · '+escHtml(a.note):''} ${a.photo_path?'· 📎':''}</span>
+        <span style="color:var(--${col});font-size:11px">${status}</span>
+        ${conf==null?`<button class="zadd" data-hrabs="${a.id}" data-act="yes" style="font-size:10px;padding:4px 8px;border-color:var(--green);color:var(--green)">Approve</button>
+        <button class="zadd" data-hrabs="${a.id}" data-act="no" style="font-size:10px;padding:4px 8px;border-color:var(--red);color:var(--red)">Reject</button>`:''}
+      </div>`;
+    }).join('')}</div></div>`;
+}
+async function hrConfirmAbsence(id, yes){
+  try{
+    const {error}=await sb.from('absences').update({hr_confirmed:yes, hr_confirmed_at:new Date().toISOString(), hr_confirmed_by:store.account.name||store.account.email||''}).eq('id',id);
+    if(error)throw error;
+    const a=(store.absences||[]).find(x=>String(x.id)===String(id));
+    if(a){a.hr_confirmed=yes;a.hr_confirmed_at=new Date().toISOString();}
+    render();
+  }catch(e){alert('Could not update: '+(e.message||'error'));}
 }
 function exportMonthExcel(){
   if(typeof XLSX==='undefined'){alert('Excel library still loading — try again in a second.');return;}
@@ -8893,6 +8913,7 @@ function wireHR(){
   wireMonth(); wireCompanyPapers();   /* v1.9.4 */
   wireTeamCard();
   wireAccountOverlay();
+  document.querySelectorAll('[data-hrabs]').forEach(b=>b.onclick=()=>hrConfirmAbsence(b.dataset.hrabs, b.dataset.act==='yes'));
 }
 function hrChangeNoticeHTML(){
   if(!store.account||store.account.accountType!=='manager'||!store.rulesUpdatedAt||!/\(HR officer\)/.test(store.rulesUpdatedBy||''))return '';
