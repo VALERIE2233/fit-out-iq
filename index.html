@@ -385,8 +385,8 @@ function loadHeavyLibs(){
 window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
-const APP_VERSION='1.9.10';   // display only - not what triggers the banner
-const APP_BUILD='20261218.f';  // stamped at build time so the live version is verifiable
+const APP_VERSION='1.9.11';   // display only - not what triggers the banner
+const APP_BUILD='20261219.a';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8484,9 +8484,9 @@ function absenceEditorHTML(){
   return `<div class="cmFace" style="align-items:flex-start;overflow:auto;padding:24px 12px"><div class="cmFaceBox" style="width:min(520px,100%)">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div class="cmFaceT" style="margin:0">${escHtml(p?p.name:'Person')}</div><div class="hint" style="padding:0">${fmtDayHeading(e.day)}${isOffDay(e.day)?' · rest day':''}${h0>0?' · worked '+paidDayHours(h0).toFixed(1)+' h':''}</div></div><button class="zadd" id="absClose">✕ CLOSE</button></div>
     ${h0>0?'<div class="hint" style="padding:0 0 8px;color:var(--amber)">This person signed in on this day. Mark an absence only for the part not worked (for example a half day of sick leave).</div>':''}
-    <div style="display:flex;flex-wrap:wrap;gap:6px">${ABSENCE_REASONS.map(r=>`<button class="zadd" data-absreason="${r.k}" style="font-size:11px;padding:7px 10px;${cur===r.k?`background:var(--${r.col});color:#000;border-color:var(--${r.col})`:`color:var(--${r.col});border-color:var(--${r.col})`}"><b>${r.k}</b> ${escHtml(r.label)}</button>`).join('')}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${ABSENCE_REASONS.map(r=>`<button class="zadd" data-absreason="${r.k}" style="font-size:11px;padding:7px 10px;${cur===r.k?`background:var(--${r.col});color:#000;border-color:var(--${r.col})`:`color:var(--${r.col});border-color:var(--${r.col})`}">${escHtml(r.label)}</button>`).join('')}</div>
     <input class="fi" id="abs_note" placeholder="${cur==='O'?'Why? (required)':'Note (optional)'}" value="${escHtml(e.note!=null?e.note:(ab&&ab.note)||'')}" style="width:100%;margin-top:10px">
-    ${cur==='S'?`<div style="display:flex;gap:8px;align-items:center;margin-top:10px"><label class="zadd" style="padding:8px 12px;cursor:pointer;font-size:10px">📷 CERTIFICATE PHOTO<input type="file" id="abs_photo" accept="image/*" capture="environment" style="display:none"></label><span class="hint" id="abs_photoName" style="padding:0">${ab&&ab.photo_path?'a photo is kept — a new one replaces it':''}</span>${ab&&ab.photo_path?`<button class="zadd" data-paperphoto="${escHtml(ab.photo_path)}" style="font-size:10px;padding:5px 9px">👁 SEE</button>`:''}</div>`:''}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><label class="zadd" style="padding:8px 12px;cursor:pointer;font-size:10px">📎 ATTACH DOCUMENT OR PHOTO<input type="file" id="abs_photo" accept="image/*,.pdf" style="display:none"></label><span class="hint" id="abs_photoName" style="padding:0">${ab&&ab.photo_path?'a document is kept — a new one replaces it':''}</span>${ab&&ab.photo_path?`<button class="zadd" data-paperphoto="${escHtml(ab.photo_path)}" style="font-size:10px;padding:5px 9px">👁 SEE</button>`:''}</div>
     <div class="hint" style="padding:8px 0 0;color:var(--red)">${escHtml(store.absMsg||'')}</div>
     <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px">${ab?'<button class="zadd" id="absRemove" style="border-color:var(--red);color:var(--red)">REMOVE THE ABSENCE</button>':'<span></span>'}<button class="pbtn" id="absSave" ${store.absBusy?'disabled':''}>${store.absBusy?'…':'SAVE'}</button></div>
   </div></div>`;
@@ -9187,7 +9187,7 @@ function timekeeperHTML(){
     :`<div class="body">${ralMixerHTML()}</div>`}
   ${accountOverlayHTML()}</div>`;
 }
-async function markDailyAbsence(crewId, reason){
+async function markDailyAbsence(crewId, reason, file){
   const c=(store.crew||[]).find(x=>String(x.id)===String(crewId));
   if(!c)return;
   const day=store.crewDate||todayStr();
@@ -9201,10 +9201,15 @@ async function markDailyAbsence(crewId, reason){
     created_by_name:store.account.name||store.account.email||'Timekeeper'
   };
   try{
+    if(file){
+      const path=store.account.companyId+'/absences/'+c.id+'/'+day+'-'+Date.now()+'-'+(file.name||'doc');
+      const {error:upErr}=await sb.storage.from('papers').upload(path,file);
+      if(!upErr)row.photo_path=path;
+    }
     const {data,error}=await sb.from('absences').insert(row).select().single();
     if(error)throw error;
     store.absences=[...(store.absences||[]),data];
-    alert(c.name+' marked '+absReason(reason).label+' for '+day+'. HR can see it.');
+    alert(c.name+' marked '+absReason(reason).label+' for '+day+'. HR can see it.'+(file?' Document attached.':''));
     render();
   }catch(e){alert('Could not mark absence: '+(e.message||'error'));}
 }
@@ -9224,11 +9229,16 @@ function dailyAbsenceHTML(){
   if(!crew.length)return '';
   return `<div class="card" style="border-color:var(--red);margin-top:16px">
     <div class="cardHead" style="color:var(--red)"><span>🚫 MARK ABSENT FOR ${d}</span></div>
-    <div class="hint" style="padding:8px 12px">Pick a worker and the reason. This shows for HR and goes into the month sheet.</div>
+    <div class="hint" style="padding:8px 12px">Pick a worker, choose the full reason from the list, then attach a document or photo if needed. This shows for HR and goes into the month sheet.</div>
     <div style="padding:0 12px 12px">
-      ${crew.map(c=>`<div style="display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap">
+      ${crew.map(c=>`<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
         <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
-        ${ABSENCE_REASONS.map(r=>`<button class="zadd" data-markabs="${c.id}" data-reason="${r.k}" style="font-size:10px;padding:4px 8px">${r.k}</button>`).join('')}
+        <select class="fi" data-markabs-select="${c.id}" style="flex:2;min-width:160px;padding:6px 8px">
+          <option value="">Choose reason…</option>
+          ${ABSENCE_REASONS.map(r=>`<option value="${r.k}">${escHtml(r.label)}</option>`).join('')}
+        </select>
+        <label class="zadd" style="font-size:10px;padding:6px 10px;cursor:pointer">📎 Attach<input type="file" data-markabs-file="${c.id}" accept="image/*,.pdf" style="display:none"></label>
+        <button class="zadd" data-markabs="${c.id}" style="font-size:10px;padding:6px 10px">MARK</button>
       </div>`).join('')}
     </div>
   </div>`;
@@ -10687,7 +10697,15 @@ function wire(){
       document.querySelectorAll('[data-crewin]').forEach(b=>b.onclick=()=>crewPunch(b.dataset.crewin,'in'));
       document.querySelectorAll('[data-crewout]').forEach(b=>b.onclick=()=>crewPunch(b.dataset.crewout,'out'));
       document.querySelectorAll('[data-delcrew]').forEach(b=>b.onclick=()=>deleteCrewMember(b.dataset.delcrew));
-      document.querySelectorAll('[data-markabs]').forEach(b=>b.onclick=()=>markDailyAbsence(b.dataset.markabs,b.dataset.reason));
+      document.querySelectorAll('[data-markabs]').forEach(b=>b.onclick=()=>{
+        const id=b.dataset.markabs;
+        const sel=document.querySelector(`[data-markabs-select="${id}"]`);
+        const reason=sel?sel.value:'';
+        if(!reason){alert('Choose a reason first.');return;}
+        const fileInput=document.querySelector(`[data-markabs-file="${id}"]`);
+        const file=fileInput&&fileInput.files&&fileInput.files[0];
+        markDailyAbsence(id,reason,file);
+      });
       {const ap=document.getElementById('att_project'); if(ap)ap.onchange=()=>{store.attProject=ap.value;render();};}
       document.querySelectorAll('[data-setsiteloc]').forEach(b=>b.onclick=()=>setProjectSiteLocation(b.dataset.setsiteloc));
     }
