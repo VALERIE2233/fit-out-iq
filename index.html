@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.n';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.p';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7971,13 +7971,29 @@ function siteMapHTML(){
   </div></div>`;
 }
 let _smMap=null,_smPin=null,_smCircle=null,_smView=null;
+function showDriveTime(lat,lng){
+  const MAPBOX_TOKEN='pk.eyJ1IjoibWJlY3Jpc3QyMiIsImEiOiJjbXh1bGUyMGUwZnNhMzBzN3Iza3VhMXF1In0.jbNg-LD7IAaWhGcGmLSEAQ';
+  if(!factorySet()||!MAPBOX_TOKEN)return;
+  const el=document.getElementById('sm_msg');
+  if(!el)return;
+  fetch(`https://api.mapbox.com/directions/v5/mapbox/driving/${store.factoryLng},${store.factoryLat};${lng},${lat}?access_token=${MAPBOX_TOKEN}&overview=false`)
+    .then(r=>r.json())
+    .then(r=>{
+      const route=r.routes&&r.routes[0];
+      if(!route)return;
+      const mins=Math.round(route.duration/60);
+      const km=(route.distance/1000).toFixed(1);
+      el.textContent=`About ${mins} min drive (${km} km) from the factory.`;
+      el.style.color='var(--amber)';
+    }).catch(()=>{});
+}
 function wireSiteMap(){
   const m=store.siteMap; const box=document.getElementById('siteMap'); if(!m||!box)return;
   if(_smMap&&_smMap.getContainer&&_smMap.getContainer()!==box){try{_smView={c:_smMap.getCenter(),z:_smMap.getZoom()};_smMap.remove();}catch(e){}_smMap=null;_smPin=null;_smCircle=null;}
   {const sl=document.getElementById('smLang'); if(sl)sl.onchange=()=>{store.lang=sl.value;render();};}   /* language now used for search */
   const msg=t=>{m.msg=t;const el=document.getElementById('sm_msg');if(el){el.textContent=t;el.style.color=/could not|not valid|short link/i.test(t)?'var(--red)':'var(--green)';}};
   const coords=()=>{const el=document.getElementById('sm_coords');if(el)el.textContent=m.lat!=null?`${(+m.lat).toFixed(5)}, ${(+m.lng).toFixed(5)}`:'no point yet';};
-  const place=(lat,lng,zoomTo)=>{m.lat=lat;m.lng=lng;coords();if(!_smMap)return;const ll=[lat,lng];if(!_smPin){_smPin=window.L.marker(ll,{draggable:true,icon:window.L.divIcon({className:'',html:'<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;background:#e53935;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.5)"></div>',iconSize:[18,18],iconAnchor:[9,18]})}).addTo(_smMap);_smPin.on('drag',()=>{const q=_smPin.getLatLng();m.lat=q.lat;m.lng=q.lng;coords();if(_smCircle)_smCircle.setLatLng(q);});_smPin.on('dragend',()=>{m.how='map';msg('Pin moved. Tap SAVE SITE when it is right.');});}else _smPin.setLatLng(ll);if(!_smCircle)_smCircle=window.L.circle(ll,{radius:+m.r||50,color:'#43a047',fillColor:'#43a047',fillOpacity:.15,weight:2}).addTo(_smMap);else{_smCircle.setLatLng(ll);_smCircle.setRadius(+m.r||50);}if(zoomTo)_smMap.setView(ll,Math.max(_smMap.getZoom(),17));};
+  const place=(lat,lng,zoomTo)=>{m.lat=lat;m.lng=lng;coords();if(!_smMap)return;const ll=[lat,lng];if(!_smPin){_smPin=window.L.marker(ll,{draggable:true,icon:window.L.divIcon({className:'',html:'<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;background:#e53935;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.5)"></div>',iconSize:[18,18],iconAnchor:[9,18]})}).addTo(_smMap);_smPin.on('drag',()=>{const q=_smPin.getLatLng();m.lat=q.lat;m.lng=q.lng;coords();if(_smCircle)_smCircle.setLatLng(q);});_smPin.on('dragend',()=>{m.how='map';msg('Pin moved. Tap SAVE SITE when it is right.');showDriveTime(q.lat,q.lng);});}else _smPin.setLatLng(ll);if(!_smCircle)_smCircle=window.L.circle(ll,{radius:+m.r||50,color:'#43a047',fillColor:'#43a047',fillOpacity:.15,weight:2}).addTo(_smMap);else{_smCircle.setLatLng(ll);_smCircle.setRadius(+m.r||50);}if(zoomTo)_smMap.setView(ll,Math.max(_smMap.getZoom(),17));showDriveTime(lat,lng);};
   /* v1.9.7 — search a place by name (OpenStreetMap's free search; the text is sent to it) */
   {
     const findBtn=document.getElementById('sm_find'), q=document.getElementById('sm_search'), out=document.getElementById('sm_results');
@@ -7988,9 +8004,14 @@ function wireSiteMap(){
       try{
         const lang=(store.lang||navigator.language||'en').slice(0,2);
         const MAPBOX_TOKEN='pk.eyJ1IjoibWJlY3Jpc3QyMiIsImEiOiJjbXh1bGUyMGUwZnNhMzBzN3Iza3VhMXF1In0.jbNg-LD7IAaWhGcGmLSEAQ'; // same token as above
+        const country=(store.country||'').toLowerCase();
         let url;
         if(MAPBOX_TOKEN){
           url=`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(text)}.json?access_token=${MAPBOX_TOKEN}&language=${lang}&limit=5`;
+          if(country==='ae'||country==='uae')url+='&country=ae';
+          else if(country==='bh'||country==='bahrain')url+='&country=bh';
+          else if(country==='sa'||country==='ksa'||country==='saudi')url+='&country=sa';
+          else if(country==='cm'||country==='cameroon')url+='&country=cm';
         }else{
           const country=(store.country||'').toLowerCase();
           url='https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language='+lang+'&q='+encodeURIComponent(text);
