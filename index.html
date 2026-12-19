@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.s';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.t';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7916,15 +7916,15 @@ async function saveProjectPlans(){
   render();
 }
 /* ===================== v1.9.0 — SITES ON A MAP ===================== */
-let _leafletP=null;
-function loadLeaflet(){
-  if(window.L&&window.L.map)return Promise.resolve();
-  if(_leafletP)return _leafletP;
-  _leafletP=new Promise((res,rej)=>{
-    const css=document.createElement('link');css.rel='stylesheet';css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(css);
-    const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';sc.onload=()=>res();sc.onerror=()=>{_leafletP=null;rej(new Error('The map could not load. Check your connection and try again.'));};document.head.appendChild(sc);
+let _mapboxP=null;
+function loadMapbox(){
+  if(window.mapboxgl)return Promise.resolve();
+  if(_mapboxP)return _mapboxP;
+  _mapboxP=new Promise((res,rej)=>{
+    const css=document.createElement('link');css.rel='stylesheet';css.href='https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.css';document.head.appendChild(css);
+    const sc=document.createElement('script');sc.src='https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.js';sc.onload=()=>res();sc.onerror=()=>{_mapboxP=null;rej(new Error('The map could not load. Check your connection and try again.'));};document.head.appendChild(sc);
   });
-  return _leafletP;
+  return _mapboxP;
 }
 function parseMapInput(str){
   const t=String(str||'').trim(); if(!t)return null; let m;
@@ -8060,28 +8060,26 @@ function wireSiteMap(){
   {const me=document.getElementById('sm_me');if(me)me.onclick=async()=>{msg('Reading your position…');const pos=await getPosition();if(!pos){msg('Could not read your position. Allow location for this site and try again.');return;}m.how='here';place(pos.lat,pos.lng,true);msg('Pin set to where you are'+(pos.accuracy?` (±${Math.round(pos.accuracy)} m)`:'')+'. Drag it if needed, then SAVE SITE.');};}
   {const c=document.getElementById('smClose');if(c)c.onclick=()=>{store.siteMap=null;try{if(_smMap)_smMap.remove();}catch(e){}_smMap=null;_smPin=null;_smCircle=null;_smView=null;render();};}
   {const sv=document.getElementById('sm_save');if(sv)sv.onclick=()=>saveSiteFromMap();}
-  loadLeaflet().then(()=>{
+  loadMapbox().then(()=>{
     if(!document.getElementById('siteMap')||_smMap)return;
     box.textContent='';box.style.display='block';
-    _smMap=window.L.map('siteMap',{zoomControl:true});
-    const MAPBOX_TOKEN='pk.eyJ1IjoibWJlY3Jpc3QyMiIsImEiOiJjbXh1bGUyMGUwZnNhMzBzN3Iza3VhMXF1In0.jbNg-LD7IAaWhGcGmLSEAQ';
-    const street=MAPBOX_TOKEN
-      ? window.L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/{z}/{x}/{y}?access_token=${MAPBOX_TOKEN}`,{maxZoom:22,attribution:'© Mapbox'})
-      : window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:22,attribution:'© OpenStreetMap'});
-    const sat=window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,attribution:'© Esri © Maxar'});
-    sat.addTo(_smMap);
-    let isSat=true;
-    const flip=document.getElementById('sm_flip');
-    if(flip)flip.onclick=()=>{
-      if(isSat){sat.remove();street.addTo(_smMap);flip.textContent='MAP';isSat=false;}
-      else{street.remove();sat.addTo(_smMap);flip.textContent='SATELLITE';isSat=true;}
-    };
-    _smMap.on('click',e=>{m.how='map';place(e.latlng.lat,e.latlng.lng,false);msg('Pin placed. Drag it to the exact spot, then SAVE SITE.');});
-    const v=_smView; _smView=null;
-    if(v){_smMap.setView(v.c,v.z);if(m.lat!=null)place(m.lat,m.lng,false);}
-    else if(m.lat!=null){_smMap.setView([m.lat,m.lng],17);place(m.lat,m.lng,false);}
-    else{_smMap.setView([12,20],3);getPosition().then(pos=>{if(pos&&_smMap&&m.lat==null){_smMap.setView([pos.lat,pos.lng],15);msg('The map is centred on where you are. Tap the site to place the pin, or paste a link.');}});}
-    setTimeout(()=>{try{_smMap.invalidateSize();}catch(e){}},200);
+    mapboxgl.accessToken='pk.eyJ1IjoibWJlY3Jpc3QyMiIsImEiOiJjbXh1bGUyMGUwZnNhMzBzN3Iza3VhMXF1In0.jbNg-LD7IAaWhGcGmLSEAQ';
+    _smMap=new mapboxgl.Map({
+      container:'siteMap',
+      style:'mapbox://styles/mapbox/streets-v12',
+      center:[55.27,25.20],
+      zoom:10
+    });
+    _smMap.addControl(new mapboxgl.NavigationControl());
+    const hover=new mapboxgl.Popup({closeButton:false,closeOnClick:false});
+    _smMap.on('mousemove',e=>{
+      const feats=_smMap.queryRenderedFeatures(e.point);
+      const name=feats.find(f=>f.properties&&f.properties.name);
+      if(name)hover.setLngLat(e.lngLat).setHTML(name.properties.name).addTo(_smMap);
+      else hover.remove();
+    });
+    _smMap.on('mouseleave',()=>hover.remove());
+    if(m.lat!=null)_smMap.setCenter([m.lng,m.lat]);
   }).catch(e=>{box.textContent=e.message||'The map could not load.';});
 }
 async function saveSiteFromMap(){
