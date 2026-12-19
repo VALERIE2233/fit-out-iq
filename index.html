@@ -385,8 +385,8 @@ function loadHeavyLibs(){
 window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
-const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.ab';  // stamped at build time so the live version is verifiable
+const APP_VERSION='1.9.12';   // display only - not what triggers the banner
+const APP_BUILD='20261219.ac';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8642,7 +8642,7 @@ async function removeAbsence(){
 function absencesTodayHTML(){
   if(!absencesOn())return '';
   const today=todayStr();
-  if(!store.absLoaded)loadAbsences(today.slice(0,7));
+  if(!store.absLoaded||Date.now()-(store.absLoadedAt||0)>20000){store.absLoadedAt=Date.now();loadAbsences(today.slice(0,7));}   /* 1.9.12: HR list reloads when it is next drawn, at most every 20 s, so a timekeeper's new absence shows without a restart */
   const list=(store.absences||[]).filter(a=>String(a.day||'').slice(0,10)===today);
   const body=list.length
     ? list.map(a=>{
@@ -9335,7 +9335,7 @@ async function markDailyAbsence(crewId, reason, file){
   const day=(store.crewDate||todayStr()).slice(0,10);
   const row={
     company_id:store.account.companyId,
-    person_id:c.id,
+    person_key:'c:'+c.id,
     person_name:c.name,
     day:day,
     reason:reason,
@@ -9346,11 +9346,12 @@ async function markDailyAbsence(crewId, reason, file){
     if(file){
       const path=store.account.companyId+'/absences/'+c.id+'/'+day+'-'+Date.now()+'-'+(file.name||'doc');
       const {error:upErr}=await sb.storage.from('papers').upload(path,file);
-      if(!upErr)row.photo_path=path;
+      if(upErr)throw new Error('The document did not upload ('+upErr.message+'). The absence was NOT saved. Try again.');
+      row.photo_path=path;
     }
-    const {data,error}=await sb.from('absences').insert(row).select().single();
+    const {data,error}=await sb.from('absences').upsert(row,{onConflict:'company_id,person_key,day'}).select().single();
     if(error)throw error;
-    store.absences=[...(store.absences||[]),data];
+    store.absences=(store.absences||[]).filter(r=>!(r.person_key===row.person_key&&String(r.day).slice(0,10)===day)).concat([data]);
     alert(c.name+' marked '+absReason(reason).label+' for '+day+'. HR can see it.'+(file?' Document attached.':''));
     render();
   }catch(e){alert('Could not mark absence: '+(e.message||'error'));}
@@ -9375,7 +9376,7 @@ function dailyAbsenceHTML(){
     <div class="hint" style="padding:8px 12px">Choose the reason, attach a document if needed, then SUBMIT. A submitted line cannot be sent again today.</div>
     <div style="padding:0 12px 12px">
       ${crew.map(c=>{
-        const already=todayAbs.find(a=>String(a.person_id)===String(c.id));
+        const already=todayAbs.find(a=>a.person_key==='c:'+c.id);
         if(already){
           const r=absReason(already.reason);
           return `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;opacity:.7">
