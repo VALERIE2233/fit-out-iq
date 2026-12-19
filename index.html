@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.w';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.aa';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8053,7 +8053,7 @@ function wireSiteMap(){
           else if(country==='sa'||country==='ksa'||country==='saudi')url+='&countrycodes=sa';
         }
         const r=await withTimeoutFetch(url);
-        const features=MAPBOX_TOKEN?(r.features||[]):(r||[]);
+        let features=MAPBOX_TOKEN?(r.features||[]):(r||[]);
         if(!features.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
         const words=text.toLowerCase().split(/\s+/).filter(w=>w.length>2);
         features.sort((a,b)=>{
@@ -8112,7 +8112,7 @@ function wireSiteMap(){
     if(flip)flip.onclick=()=>{
       const style=_smMap.getStyle();
       if(style&&/satellite/i.test(style.sprite||style.name||'')){_smMap.setStyle('mapbox://styles/mapbox/streets-v12');flip.textContent='SATELLITE';}
-      else{_smMap.setStyle('mapbox://styles/mapbox/satellite-streets-v12');flip.textContent='MAP';}
+      else{_smMap.setStyle('mapbox://styles/mapbox/satellite-v9');flip.textContent='MAP';}
     };
     const hover=new mapboxgl.Popup({closeButton:false,closeOnClick:false});
     _smMap.on('mousemove',e=>{
