@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.aa';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.ab';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7857,7 +7857,8 @@ function projectsCardHTML(){
     ${factoryBlockHTML(!lock&&!store.supportReadOnly)}
     <div class="scroll" style="max-height:340px"><table><thead><tr><th>Project</th><th>Site location</th><th>Planned hours</th><th>Planned people</th><th>Labour budget (${cur})</th></tr></thead><tbody>
       ${projs.map(p=>`<tr><td><strong>${p.name}</strong></td>
-        <td style="white-space:nowrap">${siteStatusHTML(p)} ${lock?`<span class="hint" style="padding:0">· ${p.site_lat!=null?'set by HR':'HR sets it'}</span>`:`<button class="zadd" data-sitemap="${p.id}" style="font-size:10px;padding:4px 8px;margin-left:6px">🗺 ${p.site_lat!=null?'CHANGE':'SET'} ON MAP</button>`}</td>
+        <td style="font-size:14px;font-weight:600">${escHtml(p.name)}</td>
+        <td style="font-size:13px;white-space:nowrap">${siteStatusHTML(p)} ${lock?`<span class="hint" style="padding:0">· ${p.site_lat!=null?'set by HR':'HR sets it'}</span>`:`<button class="zadd" data-sitemap="${p.id}" style="font-size:10px;padding:4px 8px;margin-left:6px">🗺 ${p.site_lat!=null?'CHANGE':'SET'} ON MAP</button>`}</td>
         <td style="width:110px"><input class="fi" data-planh="${p.id}" type="number" min="0" value="${p.planned_hours!=null?p.planned_hours:''}" style="width:100%;padding:5px 8px"></td>
         <td style="width:100px"><input class="fi" data-planm="${p.id}" type="number" min="0" value="${p.planned_manpower!=null?p.planned_manpower:''}" style="width:100%;padding:5px 8px"></td>
         <td style="width:130px"><input class="fi" data-planb="${p.id}" type="number" min="0" step="100" value="${p.labour_budget!=null?p.labour_budget:''}" style="width:100%;padding:5px 8px"></td></tr>`).join('')||'<tr><td colspan="5" class="hint">No projects yet.</td></tr>'}
@@ -8112,7 +8113,7 @@ function wireSiteMap(){
     if(flip)flip.onclick=()=>{
       const style=_smMap.getStyle();
       if(style&&/satellite/i.test(style.sprite||style.name||'')){_smMap.setStyle('mapbox://styles/mapbox/streets-v12');flip.textContent='SATELLITE';}
-      else{_smMap.setStyle('mapbox://styles/mapbox/satellite-v9');flip.textContent='MAP';}
+      else{_smMap.setStyle('mapbox://styles/mapbox/satellite-streets-v12');flip.textContent='MAP';}
     };
     const hover=new mapboxgl.Popup({closeButton:false,closeOnClick:false});
     _smMap.on('mousemove',e=>{
