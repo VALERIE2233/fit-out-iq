@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.r';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.s';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8022,6 +8022,14 @@ function wireSiteMap(){
         const r=await withTimeoutFetch(url);
         const features=MAPBOX_TOKEN?(r.features||[]):(r||[]);
         if(!features.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
+        const words=text.toLowerCase().split(/\s+/).filter(w=>w.length>2);
+        features.sort((a,b)=>{
+          const na=(MAPBOX_TOKEN?a.place_name:a.display_name||'').toLowerCase();
+          const nb=(MAPBOX_TOKEN?b.place_name:b.display_name||'').toLowerCase();
+          const sa=words.filter(w=>na.includes(w)).length;
+          const sb=words.filter(w=>nb.includes(w)).length;
+          return sb-sa;
+        });
         if(features.length===1){
           const x=features[0];
           const lat=MAPBOX_TOKEN?x.center[1]:x.lat;
