@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.h';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.l';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7940,7 +7940,7 @@ function parseMapInput(str){
 }
 function withTimeoutFetch(url){
   return Promise.race([
-    fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){ if(!r.ok) throw new Error('search '+r.status); return r.json(); }),
+    fetch(url,{headers:{'Accept':'application/json','User-Agent':'Fit-Out-IQ/1.9'}}).then(function(r){ if(!r.ok) throw new Error('search '+r.status); return r.json(); }),
     new Promise(function(_,rej){ setTimeout(function(){ rej(new Error('timeout')); },12000); })
   ]);
 }
@@ -7983,10 +7983,16 @@ function wireSiteMap(){
     const findBtn=document.getElementById('sm_find'), q=document.getElementById('sm_search'), out=document.getElementById('sm_results');
     const run=async()=>{
       const text=(q&&q.value||'').trim(); if(!text){ if(out)out.textContent='Type a place name first.'; return; }
+      if(findBtn){findBtn.disabled=true;findBtn.textContent='…';}
       if(out)out.textContent='Searching…';
       try{
         const lang=(store.lang||navigator.language||'en').slice(0,2);
-        const r=await withTimeoutFetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language='+lang+'&q='+encodeURIComponent(text));
+        const country=(store.country||'').toLowerCase();
+        let url='https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language='+lang+'&q='+encodeURIComponent(text);
+        if(country==='ae'||country==='uae')url+='&countrycodes=ae';
+        else if(country==='bh'||country==='bahrain')url+='&countrycodes=bh';
+        else if(country==='sa'||country==='ksa'||country==='saudi')url+='&countrycodes=sa';
+        const r=await withTimeoutFetch(url);
         if(!r||!r.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
         out.innerHTML='';
         r.forEach(function(x){
@@ -7995,7 +8001,8 @@ function wireSiteMap(){
           b.onclick=function(){ place(+x.lat,+x.lon,true); out.textContent='Pin moved. Drag it to the exact spot if needed.'; };
           out.appendChild(b);
         });
-      }catch(e){ if(out)out.textContent='The search could not be reached. Check the connection and try again.'; }
+      }catch(e){ if(out)out.textContent='Search failed: '+(e.message||'connection problem')+'. Paste a Google Maps link instead.'; }
+      finally{ if(findBtn){findBtn.disabled=false;findBtn.textContent='SEARCH';} }
     };
     if(findBtn)findBtn.onclick=run;
     if(q)q.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); run(); } };
@@ -8543,7 +8550,7 @@ function absencesTodayHTML(){
   if(!absencesOn())return '';
   const today=todayStr();
   if(!store.absLoaded)loadAbsences(today.slice(0,7));
-  const list=(store.absences||[]).filter(a=>String(a.day).slice(0,10)===today);
+  const list=(store.absences||[]).filter(a=>String(a.day||'').slice(0,10)===today);
   const body=list.length
     ? list.map(a=>{
         const r=absReason(a.reason);
@@ -8919,7 +8926,7 @@ function wireHR(){
   {const so=document.getElementById('signout');if(so)so.onclick=()=>{signOutAll();};}
   document.querySelectorAll('[data-hrtab]').forEach(b=>b.onclick=()=>{store.hrTab=b.dataset.hrtab;render();});
   {const mp=document.getElementById('manpowerProject'); if(mp)mp.onchange=()=>{store.manpowerProject=mp.value;render();};}
-  {const mr=document.getElementById('manpowerRefresh'); if(mr)mr.onclick=()=>{store.attLoaded=false;store.crewAttLoaded=false;loadAttendance();loadCrewAttendance();};}
+  {const mr=document.getElementById('manpowerRefresh'); if(mr)mr.onclick=()=>{mr.disabled=true;mr.textContent='…';store.attLoaded=false;store.crewAttLoaded=false;loadAttendance();loadCrewAttendance();setTimeout(()=>{mr.disabled=false;mr.textContent='🔄 REFRESH';},800);};}
   {const mx=document.getElementById('manpowerExcel'); if(mx)mx.onclick=exportManpowerExcel;}
   {const mpr=document.getElementById('manpowerPrint'); if(mpr)mpr.onclick=printManpower;}
   document.querySelectorAll('[data-tsperiod]').forEach(b=>b.onclick=()=>{store.tsPeriod=b.dataset.tsperiod;render();});
@@ -9232,7 +9239,7 @@ function timekeeperHTML(){
 async function markDailyAbsence(crewId, reason, file){
   const c=(store.crew||[]).find(x=>String(x.id)===String(crewId));
   if(!c)return;
-  const day=store.crewDate||todayStr();
+  const day=(store.crewDate||todayStr()).slice(0,10);
   const row={
     company_id:store.account.companyId,
     person_id:c.id,
@@ -9269,19 +9276,30 @@ function dailyAbsenceHTML(){
   const d=store.crewDate||todayStr();
   const crew=(store.crew||[]).filter(c=>!c._demo);
   if(!crew.length)return '';
+  const todayAbs=(store.absences||[]).filter(a=>String(a.day).slice(0,10)===d);
   return `<div class="card" style="border-color:var(--red);margin-top:16px">
     <div class="cardHead" style="color:var(--red)"><span>🚫 MARK ABSENT FOR ${d}</span></div>
-    <div class="hint" style="padding:8px 12px">Pick a worker, choose the full reason from the list, then attach a document or photo if needed. This shows for HR and goes into the month sheet.</div>
+    <div class="hint" style="padding:8px 12px">Choose the reason, attach a document if needed, then SUBMIT. A submitted line cannot be sent again today.</div>
     <div style="padding:0 12px 12px">
-      ${crew.map(c=>`<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
-        <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
-        <select class="fi" data-markabs-select="${c.id}" style="flex:2;min-width:160px;padding:6px 8px">
-          <option value="">Choose reason…</option>
-          ${ABSENCE_REASONS.map(r=>`<option value="${r.k}">${escHtml(r.label)}</option>`).join('')}
-        </select>
-        <label class="zadd" style="font-size:10px;padding:6px 10px;cursor:pointer">📎 Attach<input type="file" data-markabs-file="${c.id}" accept="image/*,.pdf" style="display:none"></label>
-        <button class="zadd" data-markabs="${c.id}" style="font-size:10px;padding:6px 10px">MARK</button>
-      </div>`).join('')}
+      ${crew.map(c=>{
+        const already=todayAbs.find(a=>String(a.person_id)===String(c.id));
+        if(already){
+          const r=absReason(already.reason);
+          return `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;opacity:.7">
+            <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
+            <span style="color:var(--${r.col});font-size:11px">✓ Submitted — ${escHtml(r.label)}</span>
+          </div>`;
+        }
+        return `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
+          <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
+          <select class="fi" data-markabs-select="${c.id}" style="flex:2;min-width:160px;padding:6px 8px">
+            <option value="">Choose reason…</option>
+            ${ABSENCE_REASONS.map(r=>`<option value="${r.k}">${escHtml(r.label)}</option>`).join('')}
+          </select>
+          <label class="zadd" style="font-size:10px;padding:6px 10px;cursor:pointer">📎 Attach<input type="file" data-markabs-file="${c.id}" accept="image/*,.pdf" style="display:none"></label>
+          <button class="zadd" data-markabs="${c.id}" style="font-size:10px;padding:6px 10px">SUBMIT</button>
+        </div>`;
+      }).join('')}
     </div>
   </div>`;
 }
@@ -10739,14 +10757,16 @@ function wire(){
       document.querySelectorAll('[data-crewin]').forEach(b=>b.onclick=()=>crewPunch(b.dataset.crewin,'in'));
       document.querySelectorAll('[data-crewout]').forEach(b=>b.onclick=()=>crewPunch(b.dataset.crewout,'out'));
       document.querySelectorAll('[data-delcrew]').forEach(b=>b.onclick=()=>deleteCrewMember(b.dataset.delcrew));
-      document.querySelectorAll('[data-markabs]').forEach(b=>b.onclick=()=>{
+      document.querySelectorAll('[data-markabs]').forEach(b=>b.onclick=async()=>{
         const id=b.dataset.markabs;
         const sel=document.querySelector(`[data-markabs-select="${id}"]`);
         const reason=sel?sel.value:'';
         if(!reason){alert('Choose a reason first.');return;}
+        b.disabled=true;b.textContent='…';
         const fileInput=document.querySelector(`[data-markabs-file="${id}"]`);
         const file=fileInput&&fileInput.files&&fileInput.files[0];
-        markDailyAbsence(id,reason,file);
+        await markDailyAbsence(id,reason,file);
+        b.disabled=false;b.textContent='SUBMIT';
       });
       {const ap=document.getElementById('att_project'); if(ap)ap.onchange=()=>{store.attProject=ap.value;render();};}
       document.querySelectorAll('[data-setsiteloc]').forEach(b=>b.onclick=()=>setProjectSiteLocation(b.dataset.setsiteloc));
