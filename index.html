@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.p';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.q';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8007,7 +8007,7 @@ function wireSiteMap(){
         const country=(store.country||'').toLowerCase();
         let url;
         if(MAPBOX_TOKEN){
-          url=`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(text)}.json?access_token=${MAPBOX_TOKEN}&language=${lang}&limit=5`;
+          url=`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(text)}.json?access_token=${MAPBOX_TOKEN}&language=${lang}&limit=5&types=poi,address,place,locality`;
           if(country==='ae'||country==='uae')url+='&country=ae';
           else if(country==='bh'||country==='bahrain')url+='&country=bh';
           else if(country==='sa'||country==='ksa'||country==='saudi')url+='&country=sa';
@@ -8022,6 +8022,14 @@ function wireSiteMap(){
         const r=await withTimeoutFetch(url);
         const features=MAPBOX_TOKEN?(r.features||[]):(r||[]);
         if(!features.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
+        if(features.length===1){
+          const x=features[0];
+          const lat=MAPBOX_TOKEN?x.center[1]:x.lat;
+          const lon=MAPBOX_TOKEN?x.center[0]:x.lon;
+          place(+lat,+lon,true);
+          out.textContent='Moved to '+(MAPBOX_TOKEN?x.place_name:x.display_name);
+          return;
+        }
         out.innerHTML='';
         features.forEach(function(x){
           const b=document.createElement('button'); b.type='button'; b.className='zadd'; b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0;font-size:12px;padding:8px 10px';
