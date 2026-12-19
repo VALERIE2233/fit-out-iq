@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.11';   // display only - not what triggers the banner
-const APP_BUILD='20261219.l';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261219.n';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7987,18 +7987,28 @@ function wireSiteMap(){
       if(out)out.textContent='Searching…';
       try{
         const lang=(store.lang||navigator.language||'en').slice(0,2);
-        const country=(store.country||'').toLowerCase();
-        let url='https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language='+lang+'&q='+encodeURIComponent(text);
-        if(country==='ae'||country==='uae')url+='&countrycodes=ae';
-        else if(country==='bh'||country==='bahrain')url+='&countrycodes=bh';
-        else if(country==='sa'||country==='ksa'||country==='saudi')url+='&countrycodes=sa';
+        const MAPBOX_TOKEN='pk.eyJ1IjoibWJlY3Jpc3QyMiIsImEiOiJjbXh1bGUyMGUwZnNhMzBzN3Iza3VhMXF1In0.jbNg-LD7IAaWhGcGmLSEAQ'; // same token as above
+        let url;
+        if(MAPBOX_TOKEN){
+          url=`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(text)}.json?access_token=${MAPBOX_TOKEN}&language=${lang}&limit=5`;
+        }else{
+          const country=(store.country||'').toLowerCase();
+          url='https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language='+lang+'&q='+encodeURIComponent(text);
+          if(country==='ae'||country==='uae')url+='&countrycodes=ae';
+          else if(country==='bh'||country==='bahrain')url+='&countrycodes=bh';
+          else if(country==='sa'||country==='ksa'||country==='saudi')url+='&countrycodes=sa';
+        }
         const r=await withTimeoutFetch(url);
-        if(!r||!r.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
+        const features=MAPBOX_TOKEN?(r.features||[]):(r||[]);
+        if(!features.length){ if(out)out.textContent='No place found. Try a nearby street or area name, or paste a Google Maps link.'; return; }
         out.innerHTML='';
-        r.forEach(function(x){
+        features.forEach(function(x){
           const b=document.createElement('button'); b.type='button'; b.className='zadd'; b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0;font-size:12px;padding:8px 10px';
-          b.textContent=x.display_name.length>110?x.display_name.slice(0,110)+'…':x.display_name;
-          b.onclick=function(){ place(+x.lat,+x.lon,true); out.textContent='Pin moved. Drag it to the exact spot if needed.'; };
+          const name=MAPBOX_TOKEN?x.place_name:x.display_name;
+          const lat=MAPBOX_TOKEN?x.center[1]:x.lat;
+          const lon=MAPBOX_TOKEN?x.center[0]:x.lon;
+          b.textContent=name.length>110?name.slice(0,110)+'…':name;
+          b.onclick=function(){ place(+lat,+lon,true); out.textContent='Pin moved. Drag it to the exact spot if needed.'; };
           out.appendChild(b);
         });
       }catch(e){ if(out)out.textContent='Search failed: '+(e.message||'connection problem')+'. Paste a Google Maps link instead.'; }
@@ -8017,9 +8027,12 @@ function wireSiteMap(){
     if(!document.getElementById('siteMap')||_smMap)return;
     box.textContent='';box.style.display='block';
     _smMap=window.L.map('siteMap',{zoomControl:true});
-    const street=window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    const MAPBOX_TOKEN='pk.eyJ1IjoibWJlY3Jpc3QyMiIsImEiOiJjbXh1bGUyMGUwZnNhMzBzN3Iza3VhMXF1In0.jbNg-LD7IAaWhGcGmLSEAQ';
+    const street=MAPBOX_TOKEN
+      ? window.L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/{z}/{x}/{y}?access_token=${MAPBOX_TOKEN}`,{maxZoom:19,attribution:'© Mapbox'})
+      : window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
     const sat=window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri © Maxar'});
-    sat.addTo(_smMap); // start on satellite for precision
+    sat.addTo(_smMap);
     let isSat=true;
     const flip=document.getElementById('sm_flip');
     if(flip)flip.onclick=()=>{
