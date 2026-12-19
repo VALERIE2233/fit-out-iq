@@ -385,8 +385,8 @@ function loadHeavyLibs(){
 window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
-const APP_VERSION='1.9.9';   // display only - not what triggers the banner
-const APP_BUILD='20261218.d';  // stamped at build time so the live version is verifiable
+const APP_VERSION='1.9.10';   // display only - not what triggers the banner
+const APP_BUILD='20261218.f';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -9181,10 +9181,57 @@ function timekeeperHTML(){
       <div class="hint" style="padding-top:14px">Sign yourself in and out, and record the crew's hours. This is the recording side — what you enter here is what appears in the timesheet and the manpower figures.</div>
       ${attendanceHTML()}
       ${crewAttendanceHTML()}
+      ${dailyAbsenceHTML()}
     </div>`
     :store.tkTab==='items'?productionTabHTML()
     :`<div class="body">${ralMixerHTML()}</div>`}
   ${accountOverlayHTML()}</div>`;
+}
+async function markDailyAbsence(crewId, reason){
+  const c=(store.crew||[]).find(x=>String(x.id)===String(crewId));
+  if(!c)return;
+  const day=store.crewDate||todayStr();
+  const row={
+    company_id:store.account.companyId,
+    person_id:c.id,
+    person_name:c.name,
+    day:day,
+    reason:reason,
+    created_by:store.account.uid,
+    created_by_name:store.account.name||store.account.email||'Timekeeper'
+  };
+  try{
+    const {data,error}=await sb.from('absences').insert(row).select().single();
+    if(error)throw error;
+    store.absences=[...(store.absences||[]),data];
+    alert(c.name+' marked '+absReason(reason).label+' for '+day+'. HR can see it.');
+    render();
+  }catch(e){alert('Could not mark absence: '+(e.message||'error'));}
+}
+async function editDailyAbsence(absId, newReason){
+  try{
+    const {error}=await sb.from('absences').update({reason:newReason, edited_by:store.account.uid, edited_at:new Date().toISOString()}).eq('id',absId);
+    if(error)throw error;
+    const a=(store.absences||[]).find(x=>String(x.id)===String(absId));
+    if(a)a.reason=newReason;
+    alert('Updated. HR will see the change.');
+    render();
+  }catch(e){alert('Could not edit: '+(e.message||'error'));}
+}
+function dailyAbsenceHTML(){
+  const d=store.crewDate||todayStr();
+  const crew=(store.crew||[]).filter(c=>!c._demo);
+  if(!crew.length)return '';
+  return `<div class="card" style="border-color:var(--red);margin-top:16px">
+    <div class="cardHead" style="color:var(--red)"><span>🚫 MARK ABSENT FOR ${d}</span></div>
+    <div class="hint" style="padding:8px 12px">Pick a worker and the reason. This shows for HR and goes into the month sheet.</div>
+    <div style="padding:0 12px 12px">
+      ${crew.map(c=>`<div style="display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap">
+        <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
+        ${ABSENCE_REASONS.map(r=>`<button class="zadd" data-markabs="${c.id}" data-reason="${r.k}" style="font-size:10px;padding:4px 8px">${r.k}</button>`).join('')}
+      </div>`).join('')}
+    </div>
+  </div>`;
 }
 function manpowerHTML(){
   if(!store.coSetLoaded)loadCompanySettings();   /* v1.8.2 - the company's rule (hours, break, rest days, OT, rates) used to load only when the manager opened Labour settings */
@@ -10640,6 +10687,7 @@ function wire(){
       document.querySelectorAll('[data-crewin]').forEach(b=>b.onclick=()=>crewPunch(b.dataset.crewin,'in'));
       document.querySelectorAll('[data-crewout]').forEach(b=>b.onclick=()=>crewPunch(b.dataset.crewout,'out'));
       document.querySelectorAll('[data-delcrew]').forEach(b=>b.onclick=()=>deleteCrewMember(b.dataset.delcrew));
+      document.querySelectorAll('[data-markabs]').forEach(b=>b.onclick=()=>markDailyAbsence(b.dataset.markabs,b.dataset.reason));
       {const ap=document.getElementById('att_project'); if(ap)ap.onchange=()=>{store.attProject=ap.value;render();};}
       document.querySelectorAll('[data-setsiteloc]').forEach(b=>b.onclick=()=>setProjectSiteLocation(b.dataset.setsiteloc));
     }
