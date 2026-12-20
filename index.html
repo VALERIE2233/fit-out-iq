@@ -385,8 +385,8 @@ function loadHeavyLibs(){
 window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
-const APP_VERSION='1.9.13';   // display only - not what triggers the banner
-const APP_BUILD='20261220.b';  // stamped at build time so the live version is verifiable
+const APP_VERSION='1.9.14';   // display only - not what triggers the banner
+const APP_BUILD='20261220.a';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -5512,6 +5512,7 @@ function seWalkHTML(){
     ${store.seMsg?`<div class="hint" style="padding:0 0 10px;color:${store.seErr?'var(--red)':'var(--green)'}">${store.seMsg}</div>`:''}
     ${pr?`<div class="seZones">${zoneCards||'<div class="empty">No items in this project yet. The supervisor adds zones and items from the factory side; once they exist they appear here.</div>'}</div>`:'<div class="empty">No projects yet.</div>'}
     ${store.seShowTracker?`<div style="margin-top:14px"><div class="hint" style="padding:0 0 6px;color:var(--amber)">\ud83c\udfed PRODUCTION TRACKER \u2014 look only. Stages are moved by the factory.</div>${productionTabHTML()}</div>`:''}
+    ${siteReportsSendHTML()}
     ${seSheetHTML(pr,items,visits)}
   </div>`;
 }
@@ -8642,8 +8643,89 @@ async function removeAbsence(){
   catch(err){store.absMsg='Could not remove: '+(err.message||'error');}
   render();
 }
+const FOLD={};   // folding cards on the attendance screens: which are open (all start folded)
+function foldOpen(key){return FOLD[key]===true;}
+function foldHead(key,title,count,color,extra){return `<div class="cardHead" style="${color?'color:'+color:''}"><span>${title}</span><span style="display:flex;align-items:center;gap:8px">${extra||''}<button data-fold="${key}" class="zadd" style="font-size:11px;padding:2px 10px;min-width:40px">${count} ${foldOpen(key)?'−':'+'}</button></span></div>`;}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-fold]');if(b){FOLD[b.dataset.fold]=!foldOpen(b.dataset.fold);render();}});
+/* 1.9.14: site engineer sends to the timekeeper; HR sees it once the timekeeper marks it done */
+let srLoadedAt=0;
+async function loadSiteReports(){
+  try{const since=tzShiftDays(todayStr(),-30);
+    const {data,error}=await sb.from('site_reports').select('*').eq('company_id',store.account.companyId).gte('day',since).order('created_at',{ascending:false}).limit(300);
+    if(error)throw error; store.siteReports=data||[];}
+  catch(e){store.siteReports=store.siteReports||[];}
+}
+function srReload(){
+  if(Date.now()-srLoadedAt<20000)return;
+  srLoadedAt=Date.now();
+  loadSiteReports().then(()=>{const typing=((document.getElementById('srNote')||{}).value)||(((document.getElementById('srFile')||{}).files)||{}).length;if(!typing)render();});
+}
+function srRowLabel(r){return escHtml(r.created_by_name||'site')+' · '+(r.kind==='document'?'document':'note')+(r.note?' · '+escHtml(r.note):'');}
+function siteReportsSendHTML(){
+  if(!store.seProj||store.account.accountType!=='site_engineer')return '';
+  srReload();
+  const mine=(store.siteReports||[]).filter(r=>String(r.project_id)===String(store.seProj)).slice(0,8);
+  const rows=mine.length?mine.map(r=>`<div style="font-size:12px;padding:5px 0;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}</span><span style="font-size:11px;color:${r.status==='done'?'var(--green)':'var(--amber)'}">${r.status==='done'?'Done by timekeeper':'Waiting for timekeeper'}</span></div>`).join(''):'<div class="hint" style="padding:6px 0">Nothing sent yet for this project.</div>';
+  return `<div class="card" style="margin-top:10px"><div class="cardHead"><span>📤 SEND TO TIMEKEEPER</span><small style="color:var(--mut)">the timekeeper sees it first</small></div>
+    <div style="padding:6px 12px 10px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="srKind" class="sel" style="padding:6px 8px;font-size:12px"><option value="document">Document</option><option value="note">Note</option></select>
+        <input id="srNote" placeholder="What is it? (short)" maxlength="200" style="flex:1;min-width:160px;font-size:12px;padding:6px 8px">
+        <input id="srFile" type="file" accept="image/*,application/pdf" style="font-size:11px;max-width:200px">
+        <button class="pbtn" id="srSend" style="padding:7px 12px;font-size:12px">Send to timekeeper</button>
+      </div>
+      <div id="srMsg" class="hint" style="padding:4px 0 0"></div>
+      <div style="margin-top:6px">${rows}</div>
+    </div></div>`;
+}
+function siteReportsTKHTML(){
+  if(store.account.accountType!=='timekeeper')return '';
+  srReload();
+  const waiting=(store.siteReports||[]).filter(r=>r.status!=='done');
+  const body=waiting.length?waiting.map(r=>`<div style="font-size:12px;padding:6px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}${r.photo_path?' · 📎':''}</span>${r.photo_path?`<button class="zadd" data-srphoto="${escHtml(r.photo_path)}" style="font-size:10px;padding:4px 8px">Open photo</button>`:''}<button class="zadd" data-srdone="${r.id}" style="font-size:10px;padding:4px 8px;border-color:var(--green);color:var(--green)">Done</button></div>`).join(''):'<div class="hint" style="padding:8px 0">Nothing waiting from site.</div>';
+  return `<div class="card" style="margin-top:10px">${foldHead('srtk','📥 FROM SITE — WAITING FOR YOU',waiting.length,'var(--amber)','')}<div style="display:${foldOpen('srtk')?'block':'none'};padding:6px 12px 10px">${body}</div></div>`;
+}
+function siteReportsHRHTML(){
+  if(store.account.accountType!=='hr')return '';
+  srReload();
+  const done=(store.siteReports||[]).filter(r=>r.status==='done');
+  const body=done.length?done.slice(0,30).map(r=>`<div style="font-size:12px;padding:6px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}${r.photo_path?' · 📎':''}</span><span style="font-size:11px;color:var(--green)">Done by timekeeper</span>${r.photo_path?`<button class="zadd" data-srphoto="${escHtml(r.photo_path)}" style="font-size:10px;padding:4px 8px">Open photo</button>`:''}</div>`).join(''):'<div class="hint" style="padding:8px 0">Nothing from site yet.</div>';
+  return `<div class="card" style="margin-top:10px">${foldHead('srhr','🏗 FROM SITE — DONE BY TIMEKEEPER',done.length,'','')}<div style="display:${foldOpen('srhr')?'block':'none'};padding:6px 12px 10px">${body}</div></div>`;
+}
+async function srSend(){
+  const msg=(t,err)=>{const el=document.getElementById('srMsg');if(el){el.textContent=t;el.style.color=err?'var(--red)':'var(--green)';}};
+  const kind=((document.getElementById('srKind')||{}).value)||'document';
+  const note=(((document.getElementById('srNote')||{}).value)||'').trim();
+  const files=(document.getElementById('srFile')||{}).files; const file=files&&files[0];
+  if(!file&&!note){msg('Add a note or a photo first.',true);return;}
+  if(!store.seProj){msg('Choose a project first.',true);return;}
+  try{
+    let photo_path=null;
+    if(file){const ext=((file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,''))||'jpg';
+      photo_path=store.account.companyId+'/site/'+Date.now()+'.'+ext;
+      const {error:ue}=await sb.storage.from('papers').upload(photo_path,file,{upsert:true}); if(ue)throw new Error('Photo: '+ue.message);}
+    const row={company_id:store.account.companyId,project_id:String(store.seProj),day:todayStr(),kind,note:note||null,photo_path,created_by_name:store.account.name||store.account.email||'site engineer',status:'waiting'};
+    const {error}=await sb.from('site_reports').insert(row); if(error)throw error;
+    srLoadedAt=0; await loadSiteReports(); render();
+  }catch(e){msg('Not sent: '+(e.message||'error')+'. Nothing was saved. Try again.',true);}
+}
+async function srMarkDone(id){
+  try{const {data,error}=await sb.from('site_reports').update({status:'done',done_at:new Date().toISOString()}).eq('id',id).select('id');
+    if(error)throw error; if(!data||!data.length)throw new Error('this account cannot mark it done');
+    srLoadedAt=0; await loadSiteReports(); render();
+  }catch(e){alert('Not marked done: '+(e.message||'error'));}
+}
+async function srOpenPhoto(path){
+  try{const {data,error}=await sb.storage.from('papers').createSignedUrl(path,300); if(error)throw error; window.open(data.signedUrl,'_blank');}
+  catch(e){alert('Photo could not be opened: '+(e.message||'error'));}
+}
+document.addEventListener('click',e=>{
+  const t=e.target; if(!t||!t.closest)return;
+  const d=t.closest('[data-srdone]'); if(d){srMarkDone(d.dataset.srdone);return;}
+  const p=t.closest('[data-srphoto]'); if(p){srOpenPhoto(p.dataset.srphoto);return;}
+  if(t.closest('#srSend')){srSend();return;}
+});
 function absencesTodayHTML(){
-  if(!absencesOn())return '';
   const today=todayStr();
   if(!store.absLoaded||Date.now()-(store.absLoadedAt||0)>20000){store.absLoadedAt=Date.now();loadAbsences(today.slice(0,7));}   /* 1.9.12: HR list reloads when it is next drawn, at most every 20 s, so a timekeeper's new absence shows without a restart */
   const list=(store.absences||[]).filter(a=>String(a.day||'').slice(0,10)===today);
@@ -8661,8 +8743,8 @@ function absencesTodayHTML(){
         </div>`;
       }).join('')
     : `<div class="hint" style="padding:8px 0">No absences today.</div>`;
-  return `<div class="card" style="margin-top:10px"><div class="cardHead" style="letter-spacing:.5px;text-transform:none;font-size:12px"><span>Absent today — review</span><small style="color:var(--mut);font-weight:400">${list.length}</small></div>
-    <div style="padding:6px 12px 10px">${body}</div></div>`;
+  return `<div class="card" style="margin-top:10px">${foldHead('abstoday','Absent today — review',list.length,'','')}
+    <div style="display:${foldOpen('abstoday')?'block':'none'};padding:6px 12px 10px">${body}</div></div>`;
 }
 async function hrConfirmAbsence(id, yes){
   try{
@@ -9000,7 +9082,7 @@ function hrHTML(){
   </div>
   <div style="padding:0 16px">${demoBannerHTML()}</div>
   ${notice}
-  ${tab==='today'?`<div style="padding:0 16px">${absencesTodayHTML()}${papersDueHTML()}${lawChecksHTML()}</div>`+manpowerHTML()
+  ${tab==='today'?`<div style="padding:0 16px">${absencesTodayHTML()}${siteReportsHRHTML()}${papersDueHTML()}${lawChecksHTML()}</div>`+manpowerHTML()
    :tab==='month'?monthHTML()
    :tab==='workers'?`<div class="body">
       <div class="hint" style="padding-top:14px">The roster is shared across every project — add each worker once. The timekeeper and the site engineer sign them in and out; you set who they are and what they earn.</div>
@@ -9331,6 +9413,7 @@ function timekeeperHTML(){
       ${attendanceHTML()}
       ${crewAttendanceHTML()}
       ${dailyAbsenceHTML()}
+      ${siteReportsTKHTML()}
     </div>`
     :store.tkTab==='items'?productionTabHTML()
     :`<div class="body">${ralMixerHTML()}</div>`}
@@ -9513,7 +9596,8 @@ function manpowerHTML(){
       </div></div>`+autoClosedCardHTML();})()}
     ${timesheetHTML()}
     <div class="card" style="border-color:var(--green)">
-      <div class="cardHead" style="color:var(--green)"><span>🟢 ON SITE RIGHT NOW — ${totalOnNow}</span></div>
+      ${foldHead('onsite','🟢 ON SITE RIGHT NOW',totalOnNow,'var(--green)','')}
+      <div style="display:${foldOpen('onsite')?'block':'none'}">
       ${(onNow.length||crewOnNow.length)?`<div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Project</th><th>Since</th><th class="r">Hours so far</th><th>Method</th><th>Where</th></tr></thead><tbody>
         ${onNow.map(r=>`<tr><td><strong>${r.user_name||'—'}</strong></td><td style="font-size:10px;color:var(--blue)">staff${r.work_location==="factory"?' 🏭':''}</td><td style="font-size:11px">${r.project_name||'—'}</td>
           <td style="font-size:11px">${r.sign_in_at?tzTime(r.sign_in_at):'—'}</td>
@@ -9527,8 +9611,10 @@ function manpowerHTML(){
           <td>${distanceTag(r.sign_in_lat,r.sign_in_lng,(store.projects||[]).find(x=>String(x.id)===String(r.project_id)))}</td></tr>`).join('')}
       </tbody></table></div>`:'<div class="empty">Nobody is signed in right now.</div>'}
     </div>
+    </div>
     <div class="card" style="border-color:var(--amber)">
-      <div class="cardHead" style="color:var(--amber)"><span>👷 RECENT CREW ATTENDANCE</span><small style="color:var(--mut)">${present} signed in today${stillOnCrew?' · '+stillOnCrew+' still on site':''}</small></div>
+      ${foldHead('crewatt','👷 RECENT CREW ATTENDANCE',present,'var(--amber)',`<small style="color:var(--mut)">${present} signed in today${stillOnCrew?' · '+stillOnCrew+' still on site':''}</small>`)}
+      <div style="display:${foldOpen('crewatt')?'block':'none'}">
       ${Cs.length?`<div class="scroll"><table><thead><tr><th>Worker</th><th>Trade</th><th>Project</th><th>Date</th><th>In</th><th>In: where</th><th>Out</th><th>Out: where</th><th class="r">Hours</th></tr></thead><tbody>
         ${Cs.slice(0,40).map(r=>{const pr=(store.projects||[]).find(x=>String(x.id)===String(r.project_id));return `<tr>
           <td>${r.worker_name||cName(r.crew_member_id)}</td>
@@ -9544,8 +9630,10 @@ function manpowerHTML(){
       ${Cs.length>40?`<div class="hint">Showing the 40 most recent of ${Cs.length}.</div>`:''}
       <div class="hint">Recorded by the timekeeper or site engineer for workers who don't sign in themselves — same times, same GPS, same hours as a self sign-in.</div>
     </div>
+    </div>
     <div class="card">
-      <div class="cardHead"><span>🕐 RECENT STAFF ATTENDANCE</span><small style="color:var(--mut)">signed in with their own account</small></div>
+      ${foldHead('staffatt','🕐 RECENT STAFF ATTENDANCE',A.length,'','<small style="color:var(--mut)">signed in with their own account</small>')}
+      <div style="display:${foldOpen('staffatt')?'block':'none'}">
       ${A.length?`<div class="scroll"><table><thead><tr><th>Name</th><th>Project</th><th>Date</th><th>In</th><th>In: where</th><th>Out</th><th>Out: where</th><th class="r">Hours</th></tr></thead><tbody>
         ${A.slice(0,40).map(r=>`<tr><td>${r.user_name||'—'}</td><td style="font-size:11px">${r.project_name||'—'}</td>
           <td style="font-size:11px">${r.work_date||''}</td>
@@ -9556,6 +9644,7 @@ function manpowerHTML(){
           <td class="r">${hrs(r).toFixed(1)}</td></tr>`).join('')}
       </tbody></table></div>`:'<div class="empty">No attendance recorded yet.</div>'}
       ${A.length>40?`<div class="hint">Showing the 40 most recent of ${A.length}.</div>`:''}
+    </div>
     </div>
   </div>`;
 }
