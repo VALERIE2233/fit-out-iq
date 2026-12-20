@@ -385,8 +385,8 @@ function loadHeavyLibs(){
 window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
-const APP_VERSION='1.9.12';   // display only - not what triggers the banner
-const APP_BUILD='20261219.ac';  // stamped at build time so the live version is verifiable
+const APP_VERSION='1.9.13';   // display only - not what triggers the banner
+const APP_BUILD='20261220.a';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8515,7 +8515,8 @@ async function loadAbsences(ym,quiet){
     if(!!store.demoView!==wasDemo)return;
     const keep=(store.absences||[]).filter(r=>String(r.day||'').slice(0,7)!==ym);store.absences=keep.concat(rows);store.absErr='';store.absNeedsSql=false;}
   catch(e){if(/relation|does not exist|schema cache/i.test(e.message||'')){store.absNeedsSql=true;store.absErr='The database update for v1.9.4 has not been run: absences cannot be kept yet.';}else store.absErr=e.message||'error';}
-  if(!quiet)render();
+  const choosing=[...document.querySelectorAll('[data-markabs-select]')].some(s=>s.value)||[...document.querySelectorAll('[data-markabs-file]')].some(f=>f.files&&f.files.length);
+  if(!quiet&&!choosing)render();   /* 1.9.13: never redraw while a reason or file is being chosen */
 }
 /* the DEMO company's month: a believable sheet, worked days, some overtime, a sick day and two days of leave */
 function demoAbsencesSeed(){
@@ -8535,7 +8536,7 @@ function demoMonthRows(ym){
       rows.push({id:'demo-m'+ci+'-'+di,crew_member_id:c.id,worker_name:c.name,trade:c.trade,project_id:ci===2?DEMO_PROJECT_ID2:DEMO_PROJECT_ID,project_name:ci===2?'DEMO · Al Barsha Villa':'DEMO · Marina Tower L12',work_date:d,work_location:ci===2?'factory':'site',sign_in_at:tin.toISOString(),sign_out_at:tout.toISOString(),method:'manual',_demo:true});});});
   return rows;
 }
-function absenceFor(key,day){return (store.absences||[]).find(r=>r.person_key===key&&String(r.day).slice(0,10)===day)||null;}
+function absenceFor(key,day){return (store.absences||[]).find(r=>r.person_key===key&&String(r.day).slice(0,10)===day&&r.hr_confirmed!==false)||null;}   /* 1.9.13: a rejected line is not counted until it is resubmitted */
 function monthPeople(ym){
   const rec={};const add=(key,name,type,sub)=>{if(!rec[key])rec[key]={key,name,type,sub,days:{}};return rec[key];};
   (store.crew||[]).filter(c=>c.active!==false&&(store.demoView||!isDemoId(c.id))).forEach(c=>{const p=add('c:'+c.id,c.name||'Worker','Crew',c.trade||'');if(c.joined_at)p.joined=String(c.joined_at).length===10?c.joined_at:tzDateStr(c.joined_at);});   // only a joining date HR typed, never the day the line was added
@@ -8610,7 +8611,7 @@ function absenceEditorHTML(){
 }
 async function saveAbsence(){
   const e=store.absEdit;if(!e)return;
-  const p=monthPeople(monthKey()).find(x=>x.key===e.key);const old=absenceFor(e.key,e.day);
+  const p=monthPeople(monthKey()).find(x=>x.key===e.key);const old=(store.absences||[]).find(r=>r.person_key===e.key&&String(r.day).slice(0,10)===e.day)||null;   /* 1.9.13: also a rejected line, so its document is kept */
   const reason=e.reason||(old&&old.reason);const note=((document.getElementById('abs_note')||{}).value||'').trim().slice(0,200);
   if(!reason){store.absMsg='Pick the reason first.';render();return;}
   if(reason==='O'&&!note){store.absMsg='Say why in the note.';render();return;}
@@ -8664,11 +8665,15 @@ function absencesTodayHTML(){
 async function hrConfirmAbsence(id, yes){
   try{
     const patch={hr_confirmed:yes, hr_confirmed_at:new Date().toISOString(), hr_confirmed_by:store.account.name||store.account.email||''};
-    if(!yes)patch.reason='X'; // reject becomes plain unpaid absence
+    if(!yes){   /* 1.9.13: a rejection needs a reason; it goes back to the sender, the original reason is kept */
+      const why=(prompt('Why is this rejected? The sender will see this and must choose again.')||'').trim();
+      if(!why){alert('A reason is needed to reject.');return;}
+      patch.reject_note=why.slice(0,200);
+    }
     const {error}=await sb.from('absences').update(patch).eq('id',id);
     if(error)throw error;
     const a=(store.absences||[]).find(x=>String(x.id)===String(id));
-    if(a){a.hr_confirmed=yes;a.hr_confirmed_at=new Date().toISOString();if(!yes)a.reason='X';}
+    if(a){a.hr_confirmed=yes;a.hr_confirmed_at=new Date().toISOString();if(!yes)a.reject_note=patch.reject_note;}
     render();
   }catch(e){alert('Could not update: '+(e.message||'error'));}
 }
@@ -8689,7 +8694,7 @@ function exportMonthExcel(){
   (store.monthCrew||[]).concat(store.monthStaff||[]).slice().sort((a,b)=>String(a.sign_in_at||'').localeCompare(String(b.sign_in_at||''))).forEach(r=>{
     shifts.push([r.worker_name||r.user_name||'',r.user_id?'Staff':'Crew',r.work_date||'',r.project_name||'',r.work_location==='factory'?'Factory':'Site',r.sign_in_at?tzTime(r.sign_in_at):'',r.sign_out_at?tzTime(r.sign_out_at):'open',+crewHours(r).toFixed(2),r.method||r.sign_in_method||'',r.auto_closed?'closed automatically':r.sign_out_manual?'adjusted':'',r.sign_in_dist!=null?Math.round(r.sign_in_dist):'']);});
   const abs=[['Name','Date','Reason','Note','Certificate photo','Recorded by']];
-  (store.absences||[]).filter(a=>String(a.day).slice(0,7)===ym).forEach(a=>abs.push([a.person_name||'',String(a.day).slice(0,10),absReason(a.reason).label,a.note||'',a.photo_path?'yes':'',a.created_by_name||'']));
+  (store.absences||[]).filter(a=>String(a.day).slice(0,7)===ym&&a.hr_confirmed!==false).forEach(a=>abs.push([a.person_name||'',String(a.day).slice(0,10),absReason(a.reason).label,a.note||'',a.photo_path?'yes':'',a.created_by_name||'']));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(grid),'Month');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(shifts),'Shifts');
@@ -9343,6 +9348,14 @@ async function markDailyAbsence(crewId, reason, file){
     created_by_name:store.account.name||store.account.email||'Timekeeper'
   };
   try{
+    /* 1.9.13: check the server copy first. Only a rejected line may be sent again; its old record goes into history. */
+    const {data:cur,error:curErr}=await sb.from('absences').select('id,reason,note,photo_path,hr_confirmed,hr_confirmed_at,hr_confirmed_by,reject_note,history,created_at,created_by_name').eq('company_id',store.account.companyId).eq('person_key','c:'+c.id).eq('day',day).maybeSingle();
+    if(curErr)throw curErr;
+    if(cur&&cur.hr_confirmed!==false)throw new Error(cur.hr_confirmed===true?'This line is already approved by HR.':'This line is already waiting for HR. It cannot be sent again.');
+    if(cur){
+      row.history=(cur.history||[]).concat([{reason:cur.reason,note:cur.note||null,photo_path:cur.photo_path||null,reject_note:cur.reject_note||null,rejected_at:cur.hr_confirmed_at||null,rejected_by:cur.hr_confirmed_by||null,submitted_by:cur.created_by_name||null,submitted_at:cur.created_at||null}]);
+      row.hr_confirmed=null;row.hr_confirmed_at=null;row.hr_confirmed_by=null;row.reject_note=null;
+    }
     if(file){
       const path=store.account.companyId+'/absences/'+c.id+'/'+day+'-'+Date.now()+'-'+(file.name||'doc');
       const {error:upErr}=await sb.storage.from('papers').upload(path,file);
@@ -9368,24 +9381,27 @@ async function editDailyAbsence(absId, newReason){
 }
 function dailyAbsenceHTML(){
   const d=store.crewDate||todayStr();
+  const typing=[...document.querySelectorAll('[data-markabs-select]')].some(s=>s.value)||[...document.querySelectorAll('[data-markabs-file]')].some(f=>f.files&&f.files.length);
+  if(!typing&&(!store.absLoaded||Date.now()-(store.absLoadedAt||0)>20000)){store.absLoadedAt=Date.now();loadAbsences(d.slice(0,7));}   /* 1.9.13: the sender sees HR's decision without a restart, but never while a reason or file is being chosen */
   const crew=(store.crew||[]).filter(c=>!c._demo);
   if(!crew.length)return '';
   const todayAbs=(store.absences||[]).filter(a=>String(a.day).slice(0,10)===d);
   return `<div class="card" style="border-color:var(--red);margin-top:16px">
     <div class="cardHead" style="color:var(--red)"><span>🚫 MARK ABSENT FOR ${d}</span></div>
-    <div class="hint" style="padding:8px 12px">Choose the reason, attach a document if needed, then SUBMIT. A submitted line cannot be sent again today.</div>
+    <div class="hint" style="padding:8px 12px">Choose the reason, attach a document if needed, then SUBMIT. A line waiting for HR cannot be sent again. A rejected line can be chosen again and sent.</div>
     <div style="padding:0 12px 12px">
       ${crew.map(c=>{
         const already=todayAbs.find(a=>a.person_key==='c:'+c.id);
-        if(already){
+        if(already&&already.hr_confirmed!==false){
           const r=absReason(already.reason);
-          return `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;opacity:.7">
-            <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
-            <span style="color:var(--${r.col});font-size:11px">✓ Submitted — ${escHtml(r.label)}</span>
+          const st=already.hr_confirmed===true?`<span style="color:var(--green);font-size:11px">✓ Approved by HR — ${escHtml(r.label)}</span>`:`<span style="color:var(--amber);font-size:11px">⏳ Waiting for HR — ${escHtml(r.label)}</span>`;
+          return `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;opacity:.85">
+            <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>${st}
           </div>`;
         }
+        const rej=already?`<div style="width:100%;font-size:11px;color:var(--red)">✕ Rejected by HR${already.reject_note?': '+escHtml(already.reject_note):''}. Choose again and resubmit.</div>`:'';
         return `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
-          <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>
+          <span style="flex:1;min-width:120px">${escHtml(c.name)}</span>${rej}
           <select class="fi" data-markabs-select="${c.id}" style="flex:2;min-width:160px;padding:6px 8px">
             <option value="">Choose reason…</option>
             ${ABSENCE_REASONS.map(r=>`<option value="${r.k}">${escHtml(r.label)}</option>`).join('')}
