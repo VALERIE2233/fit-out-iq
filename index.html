@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.13';   // display only - not what triggers the banner
-const APP_BUILD='20261220.a';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261220.b';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8281,7 +8281,9 @@ async function saveCountry(){
   const who=(store.account.name||store.account.email||'')+' ('+roleLabel(store.account.accountType)+')'; const when=new Date().toISOString();
   if(first)Object.assign(patch,{rules_updated_by:who,rules_updated_at:when});   // a new country changes the rules; a WPS or absences tick alone does not
   try{
-    const {error}=await sb.from('companies').update(patch).eq('id',store.account.companyId);
+    const {data:savedRows,error}=await sb.from('companies').update(patch).eq('id',store.account.companyId).select('id');
+    if(!error&&(!savedRows||!savedRows.length))throw new Error("This account could not change the law settings for this company. Nothing was saved.");
+    if(!error&&patch.absences_enabled!==undefined){const {data:chk}=await sb.from('companies').select('absences_enabled').eq('id',store.account.companyId).maybeSingle();if(!chk||(chk.absences_enabled==null?null:!!chk.absences_enabled)!==patch.absences_enabled)throw new Error("The database did not keep the absences setting. Nothing was confirmed. Tell Claude.");}
     if(error){if(/country|wps_enabled|absences_enabled|law_|column/i.test(error.message||'')){store.coSetNeedsSql192=true;store.lawMsg='Could not save: the database update for v1.9.2 has not been run.';}else store.lawMsg='Could not save: '+error.message;}
     else{store.country=c;store.wpsEnabled=patch.wps_enabled;store.absencesEnabled=patch.absences_enabled;
       if(first){store.rulesUpdatedBy=who;store.rulesUpdatedAt=when;store.otThreshold=L.hoursDay;store.otMode='multiplier';store.otMultiplier=L.otDay;store.offDays=L.restDays.slice();store.lawVersion=LAW_VERSION;store.lawCheckedAt=patch.law_checked_at;if(patch.timezone)store.companyTz=patch.timezone;}
