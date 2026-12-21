@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.14';   // display only - not what triggers the banner
-const APP_BUILD='20261220.a';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261221.c';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -6645,17 +6645,17 @@ function crewAttendanceHTML(){
               <td style="white-space:nowrap">
               ${(()=>{const open=crewOpenRecord(c.id);
                 if(past){const done=crewRecordsFor(c.id).filter(r=>r.sign_out_at);const dayH=crewDayHours(c.id);
-                  return done.length?`<span style="font-size:10px;color:var(--mut)">${done.length} shift${done.length>1?'s':''} · ${dayH.toFixed(1)}h${done.map(r=>` · ${tzTime(r.sign_in_at)}→${tzTime(r.sign_out_at)}${r.auto_closed?' ⏱':r.sign_out_manual?' ✎':''}`).join('')}</span>`
+                  return done.length?`<span style="font-size:10px;color:var(--mut)">${done.length} shift${done.length>1?'s':''} · ${dayH.toFixed(1)}h${done.map(r=>` · ${tzTime(r.sign_in_at)}→${tzTime(r.sign_out_at)}${r.auto_closed?' ⏱':r.sign_out_manual?' ✎':''} <button class="zadd" data-fixout="${r.id}" style="font-size:9px;padding:2px 6px;margin-left:2px">✎ FIX</button>`).join('')}</span>`
                     :(open&&open.work_date===d?`<span style="font-size:10px;color:var(--red)">in ${fmtDT(open.sign_in_at)} — never signed out</span> <button class="zadd" data-fixout="${open.id}" style="font-size:10px;padding:5px 9px;border-color:var(--red);color:var(--red);margin-left:4px">✎ FIX OUT TIME</button>`:'<span style="font-size:10px;color:var(--mut)">—</span>');}
                 const done=crewRecordsFor(c.id).filter(r=>r.sign_out_at);
                 const dayH=crewDayHours(c.id);
                 const elsewhere=!open?crewOpenAnywhere(c.id):null;
-                const doneNote=done.length?`<div style="font-size:9px;color:var(--mut);margin-top:3px;white-space:normal;max-width:150px">${done.length} shift${done.length>1?'s':''} today · ${dayH.toFixed(1)}h${done.map(r=>` · ${tzTime(r.sign_in_at)}→${tzTime(r.sign_out_at)}`).join('')}</div>`:'';
+                const doneNote=done.length?`<div style="font-size:9px;color:var(--mut);margin-top:3px;white-space:normal;max-width:150px">${done.length} shift${done.length>1?'s':''} today · ${dayH.toFixed(1)}h${done.map(r=>` · ${tzTime(r.sign_in_at)}→${tzTime(r.sign_out_at)} <button class="zadd" data-fixout="${r.id}" style="font-size:9px;padding:2px 6px;margin-left:2px">✎ FIX</button>`).join('')}</div>`:'';
                 if(open){const stale=crossedMidnight(open);
                   return `<span style="font-size:10px;color:${stale?'var(--red)':'var(--green)'}">in ${fmtDT(open.sign_in_at)}</span>
                   <button class="zadd" data-crewout="${c.id}" style="font-size:10px;padding:5px 9px;border-color:var(--amber);color:var(--amber);margin-left:4px" ${store.crewBusy?'disabled':''}>■ OUT</button>
-                  ${stale?`<button class="zadd" data-fixout="${open.id}" style="font-size:10px;padding:5px 9px;border-color:var(--red);color:var(--red);margin-left:4px">✎ FIX OUT TIME</button>
-                    <div style="font-size:9px;color:var(--red);margin-top:3px">⚠ still open past midnight — hours are still counting. Correct the finish time.</div>`:''}${doneNote}`;}
+                  <button class="zadd" data-fixout="${open.id}" style="font-size:10px;padding:5px 9px;border-color:var(--red);color:var(--red);margin-left:4px">✎ FIX OUT TIME</button>
+                  ${stale?`<div style="font-size:9px;color:var(--red);margin-top:3px">⚠ still open past midnight — hours are still counting. Correct the finish time.</div>`:''}${doneNote}`;}
                 return `${(()=>{const last=(store.crewAtt||[]).filter(r=>String(r.crew_member_id)===String(c.id)&&r.work_date===d).sort((a,b)=>(b.sign_in_at||'').localeCompare(a.sign_in_at||''))[0];return last&&(last.method||last.photo_in_url)?`<span style="font-size:9px;color:var(--mut);margin-right:6px">${last.method==='fingerprint'?'👆':last.method==='face'?'😊':'✍'}${last.photo_in_url?' <a href="'+last.photo_in_url+'" target="_blank"><img src="'+last.photo_in_url+'" style="height:22px;border-radius:3px;vertical-align:middle"></a>':''}</span>`:'';})()}<button class="zadd" data-crewin="${c.id}" style="font-size:10px;padding:5px 9px;border-color:var(--green);color:var(--green)" ${store.crewBusy?'disabled':''}>▶ ${elsewhere?'MOVE':done.length?'IN AGAIN':'IN'}</button>${doneNote}`;
               })()}
             </td>
@@ -8607,6 +8607,7 @@ function absenceEditorHTML(){
     ${h0>0?'<div class="hint" style="padding:0 0 8px;color:var(--amber)">This person signed in on this day. Mark an absence only for the part not worked (for example a half day of sick leave).</div>':''}
     <div style="display:flex;flex-wrap:wrap;gap:6px">${ABSENCE_REASONS.map(r=>`<button class="zadd" data-absreason="${r.k}" style="font-size:11px;padding:7px 10px;${cur===r.k?`background:var(--${r.col});color:#000;border-color:var(--${r.col})`:`color:var(--${r.col});border-color:var(--${r.col})`}">${escHtml(r.label)}</button>`).join('')}</div>
     <input class="fi" id="abs_note" placeholder="${cur==='O'?'Why? (required)':'Note (optional)'}" value="${escHtml(e.note!=null?e.note:(ab&&ab.note)||'')}" style="width:100%;margin-top:10px">
+    <input class="fi" id="abs_said" placeholder="What the worker said the reason was (his or her own words)" value="${escHtml(e.said!=null?e.said:(ab&&ab.worker_said)||'')}" style="width:100%;margin-top:6px">
     <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><label class="zadd" style="padding:8px 12px;cursor:pointer;font-size:10px">📎 ATTACH DOCUMENT OR PHOTO<input type="file" id="abs_photo" accept="image/*,.pdf" style="display:none"></label><span class="hint" id="abs_photoName" style="padding:0">${ab&&ab.photo_path?'a document is kept — a new one replaces it':''}</span>${ab&&ab.photo_path?`<button class="zadd" data-paperphoto="${escHtml(ab.photo_path)}" style="font-size:10px;padding:5px 9px">👁 SEE</button>`:''}</div>
     <div class="hint" style="padding:8px 0 0;color:var(--red)">${escHtml(store.absMsg||'')}</div>
     <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px">${ab?'<button class="zadd" id="absRemove" style="border-color:var(--red);color:var(--red)">REMOVE THE ABSENCE</button>':'<span></span>'}<button class="pbtn" id="absSave" ${store.absBusy?'disabled':''}>${store.absBusy?'…':'SAVE'}</button></div>
@@ -8615,7 +8616,7 @@ function absenceEditorHTML(){
 async function saveAbsence(){
   const e=store.absEdit;if(!e)return;
   const p=monthPeople(monthKey()).find(x=>x.key===e.key);const old=(store.absences||[]).find(r=>r.person_key===e.key&&String(r.day).slice(0,10)===e.day)||null;   /* 1.9.13: also a rejected line, so its document is kept */
-  const reason=e.reason||(old&&old.reason);const note=((document.getElementById('abs_note')||{}).value||'').trim().slice(0,200);
+  const reason=e.reason||(old&&old.reason);const note=((document.getElementById('abs_note')||{}).value||'').trim().slice(0,200);const said=((document.getElementById('abs_said')||{}).value||'').trim().slice(0,300);
   if(!reason){store.absMsg='Pick the reason first.';render();return;}
   if(reason==='O'&&!note){store.absMsg='Say why in the note.';render();return;}
   const fileEl=document.getElementById('abs_photo');const file=fileEl&&fileEl.files&&fileEl.files[0];
@@ -8628,7 +8629,7 @@ async function saveAbsence(){
       photo_path=store.account.companyId+'/absences/'+e.key.replace(/[^\w-]/g,'_')+'/'+e.day+'-'+Date.now()+'.'+ext;
       const {error:ue}=await sb.storage.from('papers').upload(photo_path,f,{upsert:true});if(ue)throw new Error('Photo: '+ue.message);
     }
-    const row={company_id:store.account.companyId,person_key:e.key,person_name:p?p.name:'',day:e.day,reason,note:note||null,photo_path:reason==='S'?photo_path:null,created_by:store.account.uid,created_by_name:(store.account.name||store.account.email||'')+' ('+roleLabel(store.account.accountType)+')'};
+    const row={company_id:store.account.companyId,person_key:e.key,person_name:p?p.name:'',day:e.day,reason,note:note||null,worker_said:said||null,photo_path:reason==='S'?photo_path:null,created_by:store.account.uid,created_by_name:(store.account.name||store.account.email||'')+' ('+roleLabel(store.account.accountType)+')'};
     const {data,error}=await sb.from('absences').upsert(row,{onConflict:'company_id,person_key,day'}).select().single();
     if(error)throw error;
     store.absences=(store.absences||[]).filter(r=>!(r.person_key===e.key&&String(r.day).slice(0,10)===e.day)).concat([data]);
@@ -8736,14 +8737,15 @@ function absencesTodayHTML(){
         const status=conf===true?'Approved':conf===false?'Rejected':'Waiting';
         const col=conf===true?'green':conf===false?'red':'amber';
         return `<div style="font-size:12px;padding:6px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span style="flex:1"><b>${escHtml(a.person_name||'')}</b> · <span style="color:var(--${r.col})">${escHtml(r.label)}</span>${a.note?' · '+escHtml(a.note):''} ${a.photo_path?'· 📎':''}</span>
+          <span style="flex:1"><b>${escHtml(a.person_name||'')}</b> · <span style="color:var(--${r.col})">${escHtml(r.label)}</span>${a.worker_said?' · worker said: "'+escHtml(a.worker_said)+'"':''}${a.note?' · note: '+escHtml(a.note):''} ${a.photo_path?'· 📎':''}<div style="font-size:10px;color:var(--mut)">Day ${escHtml(String(a.day||'').slice(0,10))} · logged ${a.created_at?escHtml(new Date(a.created_at).toLocaleDateString('en-GB'))+' '+tzTime(a.created_at):'—'}</div></span>
           <span style="color:var(--${col});font-size:11px">${status}</span>
+          ${a.photo_path?`<button class="zadd" data-srphoto="${escHtml(a.photo_path)}" style="font-size:10px;padding:4px 8px">Open document</button>`:''}
           ${conf==null?`<button class="zadd" data-hrabs="${a.id}" data-act="yes" style="font-size:10px;padding:4px 8px;border-color:var(--green);color:var(--green)">Approve</button>
           <button class="zadd" data-hrabs="${a.id}" data-act="no" style="font-size:10px;padding:4px 8px;border-color:var(--red);color:var(--red)">Reject</button>`:''}
         </div>`;
       }).join('')
     : `<div class="hint" style="padding:8px 0">No absences today.</div>`;
-  return `<div class="card" style="margin-top:10px">${foldHead('abstoday','Absent today — review',list.length,'','')}
+  return `<div class="card" style="margin-top:10px">${foldHead('abstoday','Absent today — review',list.filter(a=>a.hr_confirmed==null).length,'','')}
     <div style="display:${foldOpen('abstoday')?'block':'none'};padding:6px 12px 10px">${body}</div></div>`;
 }
 async function hrConfirmAbsence(id, yes){
@@ -8980,7 +8982,7 @@ function wireMonth(){
   {const x=document.getElementById('monthExcel');if(x)x.onclick=exportMonthExcel;}
   {const o=document.getElementById('monthImportOpen');if(o)o.onclick=()=>{store.monthImport={place:'factory',project:'',map:{}};render();};}
   document.querySelectorAll('[data-abscell]').forEach(td=>td.onclick=()=>{const [key,day]=td.dataset.abscell.split('|');store.absEdit={key,day,reason:null,note:null};store.absMsg='';render();});
-  document.querySelectorAll('[data-absreason]').forEach(b=>b.onclick=()=>{const n=document.getElementById('abs_note');if(store.absEdit){store.absEdit.note=n?n.value:null;store.absEdit.reason=b.dataset.absreason;}render();});
+  document.querySelectorAll('[data-absreason]').forEach(b=>b.onclick=()=>{const n=document.getElementById('abs_note');const sa=document.getElementById('abs_said');if(store.absEdit){store.absEdit.note=n?n.value:null;store.absEdit.said=sa?sa.value:null;store.absEdit.reason=b.dataset.absreason;}render();});
   {const c=document.getElementById('absClose');if(c)c.onclick=()=>{store.absEdit=null;render();};}
   {const s=document.getElementById('absSave');if(s)s.onclick=saveAbsence;}
   {const r=document.getElementById('absRemove');if(r)r.onclick=removeAbsence;}
