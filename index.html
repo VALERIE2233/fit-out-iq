@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.15';   // display only - not what triggers the banner
-const APP_BUILD='20261223.a';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261223.b';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8666,15 +8666,17 @@ function srRowLabel(r){return escHtml(r.created_by_name||'site')+' · '+(r.kind=
 function siteReportsSendHTML(){
   if(!store.seProj||store.account.accountType!=='site_engineer')return '';
   srReload();
+  if(!store.coSetLoaded)loadCompanySettings();
+  const tk=store.timekeeperOn===true;
   const mine=(store.siteReports||[]).filter(r=>String(r.project_id)===String(store.seProj)).slice(0,8);
-  const rows=mine.length?mine.map(r=>`<div style="font-size:12px;padding:5px 0;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}</span><span style="font-size:11px;color:${r.status==='done'?'var(--green)':'var(--amber)'}">${r.status==='done'?'Done by timekeeper':'Waiting for timekeeper'}</span></div>`).join(''):'<div class="hint" style="padding:6px 0">Nothing sent yet for this project.</div>';
-  return `<div class="card" style="margin-top:10px"><div class="cardHead"><span>📤 SEND TO TIMEKEEPER</span><small style="color:var(--mut)">the timekeeper sees it first</small></div>
+  const rows=mine.length?mine.map(r=>`<div style="font-size:12px;padding:5px 0;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}</span><span style="font-size:11px;color:${r.status==='done'?'var(--green)':'var(--amber)'}">${r.status==='done'?(tk?'Done by timekeeper':'Done by HR'):(tk?'Waiting for timekeeper':'Waiting for HR')}</span></div>`).join(''):'<div class="hint" style="padding:6px 0">Nothing sent yet for this project.</div>';
+  return `<div class="card" style="margin-top:10px"><div class="cardHead"><span>📤 ${tk?'SEND TO TIMEKEEPER':'SEND TO HR'}</span><small style="color:var(--mut)">${tk?'the timekeeper sees it first':'HR sees it'}</small></div>
     <div style="padding:6px 12px 10px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <select id="srKind" class="sel" style="padding:6px 8px;font-size:12px"><option value="document">Document</option><option value="note">Note</option></select>
         <input id="srNote" placeholder="What is it? (short)" maxlength="200" style="flex:1;min-width:160px;font-size:12px;padding:6px 8px">
         <input id="srFile" type="file" accept="image/*,application/pdf" style="font-size:11px;max-width:200px">
-        <button class="pbtn" id="srSend" style="padding:7px 12px;font-size:12px">Send to timekeeper</button>
+        <button class="pbtn" id="srSend" style="padding:7px 12px;font-size:12px">${tk?'Send to timekeeper':'Send to HR'}</button>
       </div>
       <div id="srMsg" class="hint" style="padding:4px 0 0"></div>
       <div style="margin-top:6px">${rows}</div>
@@ -8690,9 +8692,10 @@ function siteReportsTKHTML(){
 function siteReportsHRHTML(){
   if(store.account.accountType!=='hr')return '';
   srReload();
-  const done=(store.siteReports||[]).filter(r=>r.status==='done');
-  const body=done.length?done.slice(0,30).map(r=>`<div style="font-size:12px;padding:6px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}${r.photo_path?' · 📎':''}</span><span style="font-size:11px;color:var(--green)">Done by timekeeper</span>${r.photo_path?`<button class="zadd" data-srphoto="${escHtml(r.photo_path)}" style="font-size:10px;padding:4px 8px">Open photo</button>`:''}</div>`).join(''):'<div class="hint" style="padding:8px 0">Nothing from site yet.</div>';
-  return `<div class="card" style="margin-top:10px">${foldHead('srhr','🏗 FROM SITE — DONE BY TIMEKEEPER',done.length,'','')}<div style="display:${foldOpen('srhr')?'block':'none'};padding:6px 12px 10px">${body}</div></div>`;
+  const tkOn=store.timekeeperOn===true;
+  const done=(store.siteReports||[]).filter(r=>tkOn?r.status==='done':true);
+  const body=done.length?done.slice(0,30).map(r=>`<div style="font-size:12px;padding:6px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1">${srRowLabel(r)}${r.photo_path?' · 📎':''}</span>${r.status==='done'?'<span style="font-size:11px;color:var(--green)">'+(tkOn?'Done by timekeeper':'Done by HR')+'</span>':'<button class="pbtn" data-srdone="'+r.id+'" style="font-size:11px;padding:4px 8px">Mark done</button>'}${r.photo_path?`<button class="zadd" data-srphoto="${escHtml(r.photo_path)}" style="font-size:10px;padding:4px 8px">Open photo</button>`:''}</div>`).join(''):'<div class="hint" style="padding:8px 0">Nothing from site yet.</div>';
+  return `<div class="card" style="margin-top:10px">${foldHead('srhr',tkOn?'🏗 FROM SITE — DONE BY TIMEKEEPER':'🏗 FROM SITE — FOR HR',done.length,'','')}<div style="display:${foldOpen('srhr')?'block':'none'};padding:6px 12px 10px">${body}</div></div>`;
 }
 async function srSend(){
   const msg=(t,err)=>{const el=document.getElementById('srMsg');if(el){el.textContent=t;el.style.color=err?'var(--red)':'var(--green)';}};
