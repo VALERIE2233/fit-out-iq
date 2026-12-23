@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.15';   // display only - not what triggers the banner
-const APP_BUILD='20261223.b';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261223.c';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7712,6 +7712,7 @@ const tsHours = r => crewHours(r);
 async function loadCompanySettings(){
   store.coSetLoaded=true;
   if(!sb||!store.account||!store.account.companyId)return;
+  store.coSetNeedsSql192=false;   /* 1.9.15 c - cleared on every load; set again only if the 1.9.2 columns are really missing */
   try{let {data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,timezone,rules_updated_by,rules_updated_at,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by,country,law_version,law_checked_at,wps_enabled,absences_enabled,timekeeper_on').eq('id',store.account.companyId).maybeSingle();
     if(error&&/country|law_|wps_|absences_|column/i.test(error.message||'')){({data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,timezone,rules_updated_by,rules_updated_at,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by').eq('id',store.account.companyId).maybeSingle());store.coSetNeedsSql192=true;}   /* v1.9.2 - before its database update */
     if(error&&/timezone|rules_updated|column/i.test(error.message||'')){({data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by').eq('id',store.account.companyId).maybeSingle());store.coSetNeedsSql=true;}   /* v1.9.0 - works before the database update too */
@@ -8277,8 +8278,8 @@ async function saveCountry(){
   if(first){
     patch.std_day_hours=L.hoursDay; patch.ot_mode='multiplier'; patch.ot_multiplier=L.otDay; patch.rest_days=L.restDays.slice();
     patch.law_version=LAW_VERSION; patch.law_checked_at=new Date().toISOString();
-    if(!store.companyTz&&L.tz)patch.timezone=L.tz;
-    if(!confirm(`Set the working day to the law of ${L.name}? ${L.hoursDay} hours a day, overtime ×${L.otDay}, rest day ${WEEKDAY_NAMES[L.restDays[0]]}${!store.companyTz&&L.tz?', company clock '+tzCountryLabel(L.tz):''}. You can change each one afterwards.`))return;
+    if(L.tz)patch.timezone=L.tz;   /* 1.9.15 c - the country sets the company clock */
+    if(!confirm(`Set the working day to the law of ${L.name}? ${L.hoursDay} hours a day, overtime ×${L.otDay}, rest day ${WEEKDAY_NAMES[L.restDays[0]]}${!store.companyTz&&L.tz?', company clock '+tzCountryLabel(L.tz):''} (the clock follows the country). You can change each one afterwards.`))return;
   }
   const who=(store.account.name||store.account.email||'')+' ('+roleLabel(store.account.accountType)+')'; const when=new Date().toISOString();
   if(first)Object.assign(patch,{rules_updated_by:who,rules_updated_at:when});   // a new country changes the rules; a WPS or absences tick alone does not
