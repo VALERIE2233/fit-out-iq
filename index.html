@@ -386,7 +386,7 @@ window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
 const APP_VERSION='1.9.14';   // display only - not what triggers the banner
-const APP_BUILD='20261221.c';  // stamped at build time so the live version is verifiable
+const APP_BUILD='20261221.d';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -8547,7 +8547,7 @@ function monthPeople(ym){
   (store.staff||[]).filter(x=>x&&x.id&&!x.left_at&&staffSeen.has('s:'+x.id)).forEach(x=>add('s:'+x.id,x.full_name||x.email||'Staff','Staff',roleLabel(x.account_type)));   // staff who sign in (or have an absence) this month; a manager who never signs is not "missing" every day
   (store.monthCrew||[]).forEach(r=>{const p=add('c:'+r.crew_member_id,r.worker_name||'Worker','Crew',r.trade||'');const d=r.work_date;if(!d)return;(p.days[d]=p.days[d]||[]).push(r);});
   (store.monthStaff||[]).forEach(r=>{const p=add('s:'+(r.user_id||r.user_name),r.user_name||'Staff','Staff','');const d=r.work_date;if(!d)return;(p.days[d]=p.days[d]||[]).push(r);});
-  (store.absences||[]).filter(a=>String(a.day).slice(0,7)===ym).forEach(a=>{if(!rec[a.person_key])add(a.person_key,a.person_name||'Person',a.person_key.startsWith('c:')?'Crew':'Staff','');});
+  (store.absences||[]).filter(a=>a.person_key&&String(a.day).slice(0,7)===ym).forEach(a=>{if(!rec[a.person_key])add(a.person_key,a.person_name||'Person',String(a.person_key).startsWith('c:')?'Crew':'Staff','');});
   return Object.values(rec).sort((a,b)=>(a.type===b.type?0:a.type==='Crew'?-1:1)||String(a.name).localeCompare(String(b.name)));
 }
 function monthCell(p,day,today){
