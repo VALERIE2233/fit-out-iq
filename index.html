@@ -385,8 +385,8 @@ function loadHeavyLibs(){
 window.addEventListener('load',()=>setTimeout(loadHeavyLibs,400));
 setTimeout(loadHeavyLibs,6000);   /* in case 'load' never fires on a very slow line */
 window.addEventListener('error',e=>{if(/XLSX is not defined/.test(e.message||'')){alert('Excel library still loading \u2014 try again in a second.');e.preventDefault();}});
-const APP_VERSION='1.9.14';   // display only - not what triggers the banner
-const APP_BUILD='20261221.d';  // stamped at build time so the live version is verifiable
+const APP_VERSION='1.9.15';   // display only - not what triggers the banner
+const APP_BUILD='20261223.a';  // stamped at build time so the live version is verifiable
 let _appFingerprint=null;
 function fingerprintOf(res){
   return (res.headers.get('etag')||'') + '|' + (res.headers.get('last-modified')||'');
@@ -7712,12 +7712,12 @@ const tsHours = r => crewHours(r);
 async function loadCompanySettings(){
   store.coSetLoaded=true;
   if(!sb||!store.account||!store.account.companyId)return;
-  try{let {data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,timezone,rules_updated_by,rules_updated_at,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by,country,law_version,law_checked_at,wps_enabled,absences_enabled').eq('id',store.account.companyId).maybeSingle();
+  try{let {data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,timezone,rules_updated_by,rules_updated_at,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by,country,law_version,law_checked_at,wps_enabled,absences_enabled,timekeeper_on').eq('id',store.account.companyId).maybeSingle();
     if(error&&/country|law_|wps_|absences_|column/i.test(error.message||'')){({data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,timezone,rules_updated_by,rules_updated_at,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by').eq('id',store.account.companyId).maybeSingle());store.coSetNeedsSql192=true;}   /* v1.9.2 - before its database update */
     if(error&&/timezone|rules_updated|column/i.test(error.message||'')){({data,error}=await sb.from('companies').select('std_day_hours,rest_days,ot_mode,ot_multiplier,ot_flat,break_minutes,day_end_time,currency,support_until,support_financial,support_requested_at,support_request_note,support_requested_by').eq('id',store.account.companyId).maybeSingle());store.coSetNeedsSql=true;}   /* v1.9.0 - works before the database update too */
     if(error)throw error;
     if(data){store.support={until:data.support_until,financial:!!data.support_financial,requestedAt:data.support_requested_at,note:data.support_request_note,by:data.support_requested_by};
-      try{const {data:lg}=await sb.from('support_log').select('*').eq('company_id',store.account.companyId).order('created_at',{ascending:false}).limit(12);store.supportLogRows=lg||[];}catch(e){}store.country=data.country||'';store.lawVersion=data.law_version||'';store.lawCheckedAt=data.law_checked_at||'';store.wpsEnabled=data.wps_enabled==null?null:!!data.wps_enabled;store.absencesEnabled=data.absences_enabled==null?null:!!data.absences_enabled;store.otThreshold=+data.std_day_hours||store.otThreshold||8;store.offDays=Array.isArray(data.rest_days)?data.rest_days:(store.offDays||[5]);store.otMode=data.ot_mode||'multiplier';store.otMultiplier=+data.ot_multiplier||1.25;store.otFlat=+data.ot_flat||0;store.breakMinutes=+data.break_minutes||0;store.dayEndTime=(String(data.day_end_time||'').match(/^(\d{1,2}:\d{2})/)||['',''])[1];store.companyTz=data.timezone||'';store.rulesUpdatedBy=data.rules_updated_by||'';store.rulesUpdatedAt=data.rules_updated_at||'';if(data.currency)store.currency=data.currency;}
+      try{const {data:lg}=await sb.from('support_log').select('*').eq('company_id',store.account.companyId).order('created_at',{ascending:false}).limit(12);store.supportLogRows=lg||[];}catch(e){}store.country=data.country||'';store.lawVersion=data.law_version||'';store.lawCheckedAt=data.law_checked_at||'';store.wpsEnabled=data.wps_enabled==null?null:!!data.wps_enabled;store.absencesEnabled=data.absences_enabled==null?null:!!data.absences_enabled;store.timekeeperOn=data.timekeeper_on===true;store.otThreshold=+data.std_day_hours||store.otThreshold||8;store.offDays=Array.isArray(data.rest_days)?data.rest_days:(store.offDays||[5]);store.otMode=data.ot_mode||'multiplier';store.otMultiplier=+data.ot_multiplier||1.25;store.otFlat=+data.ot_flat||0;store.breakMinutes=+data.break_minutes||0;store.dayEndTime=(String(data.day_end_time||'').match(/^(\d{1,2}:\d{2})/)||['',''])[1];store.companyTz=data.timezone||'';store.rulesUpdatedBy=data.rules_updated_by||'';store.rulesUpdatedAt=data.rules_updated_at||'';if(data.currency)store.currency=data.currency;}
   }catch(e){store.coSetErr=e.message||'error';}
   loadStaffRates();
   loadFactory();   /* v1.9.4 */
@@ -8259,6 +8259,7 @@ function lawCardHTML(ro){
         <label class="field"><span class="fl" style="text-transform:none;letter-spacing:.3px;font-size:11px">Country</span><select class="fi" id="law_country" style="width:100%" ${dis}><option value="" ${c?'':'selected'}>— choose —</option>${['ae','sa','qa','om','bh','kw','other'].map(opt).join('')}</select><span class="hint" style="padding:4px 0 0">Sets the working day, the overtime rates, the rest day and the company clock. You can still change each one below.</span></label>
         ${ask('law_wps',store.wpsEnabled,'Do you pay wages through WPS?','Yes: the month end counts down to the 1st and makes the bank file (from the next update).')}
         ${ask('law_abs',store.absencesEnabled,'Mark missed working days as absences?','Yes: a day with no sign-in becomes an absence with a reason to pick (from the next update).')}
+        ${ask('law_tk',store.timekeeperOn===true?true:store.timekeeperOn===false?false:null,'Is there a timekeeper in the factory?','Yes: the site engineer sends absences and site reports to the timekeeper, who sends them to HR, and the supervisor is locked out of that step. No: the supervisor and site engineer send straight to HR.')}
       </div>
       ${L?`<div class="hint" style="padding:10px 0 0;line-height:1.6">${L.hoursDay} hours a day, ${L.hoursWeek} a week · overtime ×${L.otDay} by day, ×${L.otNight} at night, ×${L.otRest} on the rest day${L.maxOtDay?` · at most ${L.maxOtDay} h overtime a day`:''}${L.maxOt3w?`, ${L.maxOt3w} h in three weeks`:''} · leave: ${escHtml(L.leave)} · gratuity: ${escHtml(L.gratuity)}.${L.note?' '+escHtml(L.note):''}${L.source?` <span style="color:var(--mut)">Source: ${escHtml(L.source)}.</span>`:''}</div>`:''}
       ${unanswered&&!ro?'<div class="hint" style="padding:8px 0 0;color:var(--amber)">Two questions above are still unanswered. They decide what the month end shows.</div>':''}
@@ -8271,7 +8272,7 @@ async function saveCountry(){
   if(rulesLocked()){store.lawMsg='The HR officer sets the country.';render();return;}
   const c=g('law_country'); const L=LAW[c]||null;
   const yn=v=>v==='yes'?true:v==='no'?false:null;
-  const patch={country:c||null,wps_enabled:yn(g('law_wps')),absences_enabled:yn(g('law_abs'))};
+  const patch={country:c||null,wps_enabled:yn(g('law_wps')),absences_enabled:yn(g('law_abs')),timekeeper_on:g('law_tk')==='yes'};
   const first=L&&store.country!==c;   // a new country brings its defaults; HR can still change each one afterwards
   if(first){
     patch.std_day_hours=L.hoursDay; patch.ot_mode='multiplier'; patch.ot_multiplier=L.otDay; patch.rest_days=L.restDays.slice();
@@ -8285,8 +8286,8 @@ async function saveCountry(){
     const {data:savedRows,error}=await sb.from('companies').update(patch).eq('id',store.account.companyId).select('id');
     if(!error&&(!savedRows||!savedRows.length))throw new Error("This account could not change the law settings for this company. Nothing was saved.");
     if(!error&&patch.absences_enabled!==undefined){const {data:chk}=await sb.from('companies').select('absences_enabled').eq('id',store.account.companyId).maybeSingle();if(!chk||(chk.absences_enabled==null?null:!!chk.absences_enabled)!==patch.absences_enabled)throw new Error("The database did not keep the absences setting. Nothing was confirmed. Tell Claude.");}
-    if(error){if(/country|wps_enabled|absences_enabled|law_|column/i.test(error.message||'')){store.coSetNeedsSql192=true;store.lawMsg='Could not save: the database update for v1.9.2 has not been run.';}else store.lawMsg='Could not save: '+error.message;}
-    else{store.country=c;store.wpsEnabled=patch.wps_enabled;store.absencesEnabled=patch.absences_enabled;
+    if(error){if(/country|wps_enabled|absences_enabled|timekeeper_on|law_|column/i.test(error.message||'')){store.coSetNeedsSql192=true;store.lawMsg='Could not save: the database update for v1.9.2 has not been run.';}else store.lawMsg='Could not save: '+error.message;}
+    else{store.country=c;store.wpsEnabled=patch.wps_enabled;store.absencesEnabled=patch.absences_enabled;store.timekeeperOn=patch.timekeeper_on;
       if(first){store.rulesUpdatedBy=who;store.rulesUpdatedAt=when;store.otThreshold=L.hoursDay;store.otMode='multiplier';store.otMultiplier=L.otDay;store.offDays=L.restDays.slice();store.lawVersion=LAW_VERSION;store.lawCheckedAt=patch.law_checked_at;if(patch.timezone)store.companyTz=patch.timezone;}
       store.lawMsg='Saved.';}
   }catch(e){store.lawMsg='Could not save: '+(e.message||'error');}
